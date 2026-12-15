@@ -1,0 +1,737 @@
+/* The Comments tab: Baseline tokens only, so the dark theme applies as everywhere else. */
+.panel {
+  display: grid;
+  gap: 12px;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.liveStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--bui-color-text-helper);
+  font: var(--bui-typography-body-sm-regular-font);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.liveDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bui-color-support-success-strong);
+  flex-shrink: 0;
+}
+
+.refreshBtn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--bui-color-text-secondary);
+  font: var(--bui-typography-label-sm-medium-font);
+  font-size: 12px;
+  line-height: 1.35;
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease,
+    border-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.refreshBtn:hover:not(:disabled) {
+  background: var(--bui-color-background-primary-medium);
+  border-color: var(--bui-color-border-subtle);
+  color: var(--bui-color-text-primary);
+}
+
+.refreshBtn:focus-visible {
+  outline: 2px solid var(--bui-color-focused-default);
+  outline-offset: 2px;
+}
+
+.refreshBtn:disabled {
+  color: var(--bui-color-text-helper);
+  cursor: not-allowed;
+}
+
+.btnIcon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+
+.muted {
+  margin: 0;
+  color: var(--bui-color-text-secondary);
+  font: var(--bui-typography-body-sm-regular-font);
+}
+
+.readOnly {
+  margin: 0;
+  padding: var(--bui-spacing-md) var(--bui-spacing-lg);
+  border: 1px solid var(--bui-color-border-subtle);
+  border-radius: 8px;
+  background: var(--bui-color-background-primary-subtle);
+  color: var(--bui-color-text-secondary);
+  font: var(--bui-typography-body-sm-regular-font);
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.replyForm {
+  display: grid;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.replyBox {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 6px 6px 6px 10px;
+  border: 1px solid var(--bui-color-border-subtle);
+  border-radius: 8px;
+  background: var(--bui-color-background-primary-default, var(--bui-color-background-primary-subtle));
+  transition:
+    border-color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.replyBox:focus-within {
+  border-color: var(--bui-color-focused-default);
+  outline: 2px solid var(--bui-color-focused-default);
+  outline-offset: -1px;
+}
+
+.replyInput {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 24px;
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: var(--bui-color-text-primary);
+  font: var(--bui-typography-body-sm-regular-font);
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.replyInput::placeholder {
+  color: var(--bui-color-text-helper);
+}
+
+.replyInput:focus {
+  outline: none;
+}
+
+.replyInput:disabled {
+  color: var(--bui-color-text-helper);
+  cursor: not-allowed;
+}
+
+.replySubmitBtn {
+  appearance: none;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--bui-color-background-interactive-enabled);
+  color: var(--bui-color-text-oninteractive);
+  font: var(--bui-typography-label-sm-medium-font);
+  font-size: 12px;
+  line-height: 1.35;
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease,
+    border-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.replySubmitBtn:hover:not(:disabled) {
+  background: var(--bui-color-background-interactive-hovered);
+}
+
+.replySubmitBtn:focus-visible {
+  outline: 2px solid var(--bui-color-focused-default);
+  outline-offset: 2px;
+}
+
+.replySubmitBtn:disabled {
+  background: var(--bui-color-background-secondary-subtle);
+  border-color: var(--bui-color-border-subtle);
+  color: var(--bui-color-text-helper);
+  cursor: not-allowed;
+}
+
+.replyHint {
+  margin: 0;
+  color: var(--bui-color-text-helper);
+  font: var(--bui-typography-body-sm-regular-font);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.editForm {
+  display: grid;
+  gap: 8px;
+}
+
+.editInput {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--bui-color-border-medium);
+  border-radius: 7px;
+  background: var(--bui-color-background-primary-default, var(--bui-color-background-primary-subtle));
+  color: var(--bui-color-text-primary);
+  font: var(--bui-typography-body-sm-regular-font);
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.editInput:focus {
+  border-color: var(--bui-color-focused-default);
+  outline: 2px solid var(--bui-color-focused-default);
+  outline-offset: -1px;
+}
+
+.editActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* A card like the threads, so the text area stands out from the page background. */
+.composer {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--bui-color-border-subtle);
+  border-radius: 10px;
+  background: var(--bui-color-background-primary-subtle);
+}
+
+.quoteBox {
+  padding-left: 10px;
+  border-left: 2.5px solid var(--ah-accent);
+}
+
+.composerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.composerActionsStart {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.composerActionsEnd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.submitBtn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 13px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: var(--bui-color-background-interactive-enabled);
+  color: var(--bui-color-text-oninteractive);
+  box-shadow: var(--ah-cta-shadow);
+  font: var(--bui-typography-label-sm-medium-font);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 0.12s ease,
+    border-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.submitBtn:hover:not(:disabled) {
+  background: var(--bui-color-background-interactive-hovered);
+}
+
+.submitBtn:focus-visible {
+  outline: 2px solid var(--bui-color-focused-default);
+  outline-offset: 2px;
+}
+
+.submitBtn:disabled {
+  background: var(--bui-color-background-secondary-subtle);
+  border-color: var(--bui-color-border-subtle);
+  color: var(--bui-color-text-helper);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.composerSecondaryBtn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--bui-color-border-subtle);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--bui-color-text-secondary);
+  font: var(--bui-typography-label-sm-medium-font);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease,
+    border-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.composerSecondaryBtn:hover:not(:disabled) {
+  background: var(--bui-color-background-primary-medium);
+  border-color: var(--bui-color-border-medium);
+  color: var(--bui-color-text-primary);
+}
+
+.composerSecondaryActive {
+  background: var(--ah-accent-soft);
+  border-color: var(--ah-accent);
+  color: var(--bui-color-text-primary);
+}
+
+.composerSecondaryBtn:focus-visible {
+  outline: 2px solid var(--bui-color-focused-default);
+  outline-offset: 2px;
+}
+
+.composerSecondaryBtn:disabled {
+  color: var(--bui-color-text-helper);
+  cursor: not-allowed;
+}
+
+.pageComposer,
+.pageThread {
+  display: grid;
+  gap: 10px;
+}
+
+.group {
+  display: grid;
+  gap: var(--bui-spacing-md);
+}
+
+.resolvedHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bui-spacing-md);
+}
+
+.groupTitle {
+  margin: 0;
+  font: var(--bui-typography-label-md-semibold-font);
+  color: var(--bui-color-text-primary);
+}
+
+.thread {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--bui-color-border-subtle);
+  border-radius: 10px;
+  background: var(--bui-color-background-primary-subtle);
+  color: var(--bui-color-text-primary);
+  transition: border-color 0.14s ease;
+}
+
+.thread:hover {
+  border-color: var(--bui-color-border-medium);
+}
+
+.thread[data-state="resolved"] {
+  border-style: dashed;
+  opacity: 0.9;
+}
+
+.threadHead {
+  display: grid;
+  gap: 8px;
+}
+
+.threadHeadTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.threadContext {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.versionBadge {
+  color: var(--bui-color-text-secondary);
+  font: var(--bui-typography-label-sm-medium-font);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.versionLink,
+.locateBtn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--bui-color-border-subtle);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--bui-color-text-interactive-enabled);
+  font: var(--bui-typography-label-sm-medium-font);
+  font-size: 12px;
+  line-height: 1.35;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease,
+    border-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.versionLink:hover,
+.locateBtn:hover {
+  background: var(--bui-color-background-primary-medium);
+  border-color: var(--bui-color-border-medium);
+  color: var(--bui-color-text-primary);
+}
+
+.versionLink:focus-visible,
+.locateBtn:focus-visible {
+  outline: 2px solid var(--bui-color-focused-default);
+  outline-offset: 2px;
+}
+
+.linkIcon {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.threadActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.resolveBtn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--bui-color-border-subtle);
+  border-radius: 6px;
+  background: var(--bui-color-background-primary-default, var(--bui-color-background-primary-subtle));
+  color: var(--bui-color-text-primary);
+  font: var(--bui-typography-label-sm-medium-font);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease,
+    border-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.resolveBtn:hover:not(:disabled) {
+  background: var(--bui-color-support-success-subtler, var(--bui-color-background-primary-medium));
+  border-color: var(--bui-color-support-success-strong, var(--bui-color-border-medium));
+  color: var(--bui-color-support-success-strong, var(--bui-color-text-primary));
+}
+
+.reopenBtn:hover:not(:disabled) {
+  background: var(--bui-color-background-primary-medium);
+  border-color: var(--bui-color-border-medium);
+  color: var(--bui-color-text-primary);
+}
+
+.resolveBtn:focus-visible {
+  outline: 2px solid var(--bui-color-focused-default);
+  outline-offset: 2px;
+}
+
+.resolveBtn:disabled {
+  color: var(--bui-color-text-helper);
+  cursor: not-allowed;
+}
+
+.iconActionBtn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--bui-color-text-helper);
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease,
+    border-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.iconActionBtn:hover:not(:disabled) {
+  background: var(--bui-color-background-primary-medium);
+  border-color: var(--bui-color-border-subtle);
+  color: var(--bui-color-text-primary);
+}
+
+.iconActionDanger:hover:not(:disabled) {
+  background: var(--bui-color-support-error-subtler);
+  border-color: transparent;
+  color: var(--bui-color-support-error-strong);
+}
+
+.iconActionBtn:focus-visible {
+  outline: 2px solid var(--bui-color-focused-default);
+  outline-offset: 2px;
+}
+
+.iconActionBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.statusBannerResolved,
+.statusBannerReopened {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  font: var(--bui-typography-body-sm-regular-font);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.statusBannerResolved {
+  background: var(--bui-color-support-success-subtler, var(--bui-color-background-secondary-subtle));
+  color: var(--bui-color-text-secondary);
+}
+
+.statusBannerReopened {
+  background: var(--bui-color-support-warning-subtler);
+  border: 1px solid var(--bui-color-support-warning-medium);
+  color: var(--bui-color-text-primary);
+}
+
+.reopenedDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bui-color-support-warning-strong);
+  flex-shrink: 0;
+}
+
+.statusText {
+  min-width: 0;
+}
+
+.quote {
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 2.5px solid var(--ah-accent);
+  border-radius: 0 6px 6px 0;
+  background: var(--ah-accent-soft);
+  color: var(--bui-color-text-primary);
+  font: var(--bui-typography-body-sm-regular-font);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.comments {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.comment {
+  display: grid;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--bui-color-border-subtle);
+}
+
+.comment:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.commentHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.commentIdentity {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.commentAuthorRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.author {
+  color: var(--bui-color-text-primary);
+  font: var(--bui-typography-body-sm-semibold-font);
+  overflow-wrap: anywhere;
+}
+
+.viaBadge {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 1px 6px;
+  border: 1px solid var(--bui-color-border-subtle);
+  border-radius: 10px;
+  background: var(--bui-color-background-secondary-subtle);
+  color: var(--bui-color-text-secondary);
+  font: var(--bui-typography-body-sm-regular-font);
+  font-size: 12px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.commentMeta {
+  color: var(--bui-color-text-helper);
+  font: var(--bui-typography-body-sm-regular-font);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.editedMark {
+  color: var(--bui-color-text-helper);
+}
+
+.commentActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+/* Bodies are plain text: keep the author's line breaks, wrap long words. */
+.body {
+  margin: 0;
+  color: var(--bui-color-text-primary);
+  font: var(--bui-typography-body-md-regular-font);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.deleted {
+  margin: 0;
+  color: var(--bui-color-text-secondary);
+  font: var(--bui-typography-body-sm-regular-font);
+  font-style: italic;
+}
+
+/* The passage selected on the page, shown once and read-only above a new page comment. */
+.composerPassage {
+  margin: 0;
+  padding: 2px 0 2px 10px;
+  border-left: 2.5px solid var(--ah-accent);
+  color: var(--bui-color-text-secondary);
+  font: var(--bui-typography-body-sm-regular-font);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* The card of the thread selected on the page (or here): its passage is the active one there. */
+.thread[data-focused] {
+  border-color: var(--ah-accent);
+  box-shadow: 0 0 0 1px var(--ah-accent);
+}
+
+/* A thread whose passage the page could not find: the quote stays, this says why nothing is marked. */
+.passageMissing {
+  margin: 0;
+  color: var(--bui-color-text-secondary);
+  font: var(--bui-typography-body-sm-regular-font);
+  font-style: italic;
+}

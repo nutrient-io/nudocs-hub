@@ -1,0 +1,27 @@
+# Changelog
+
+All notable changes to **NuDocs Hub** (`nudocs-hub`) are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and NuDocs Hub follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html):
+
+- **Application releases** use `vX.Y.Z` tags (handled by `.github/workflows/release.yml`, attaching a verified multi-architecture OSS archive and optionally publishing it to GHCR).
+- **Standalone Go CLI releases** use `cli-vX.Y.Z` tags (handled separately by `.github/workflows/cli-release.yml`).
+
+## [Unreleased]
+
+## [0.1.0] - Initial release
+
+NuDocs Hub gives your team a stable link for reviewing an agent’s work. The Apache-2.0 core runs on your own infrastructure.
+
+### Added
+
+- Publish interactive HTML reports, PDFs and Office files from the `nhub` CLI or a Streamable HTTP MCP client. Use the same link for every revision.
+- Pin feedback to a passage, use `nhub wait` to check for comments, and request human approval of a specific version.
+- Review changes in the library, organize documents into collections and share read-only guest snapshots.
+- Run the local Docker Compose evaluation without an account or API key. It uses browser PDF preview and defaults to disabled cloud conversions.
+- Deploy with PostgreSQL, filesystem or object storage, and a supported sign-in provider. Optional Slack synchronization requires Slack credentials.
+- Enable optional server-side conversions with a Nutrient Cloud API key. The source install, build, tests and runtime require no Nutrient Web SDK. Cloud processing is subject to [separate service terms](https://www.nutrient.io/legal/cloud-terms/).
+- Distribute the CLI for macOS, Linux and Windows with SHA-256 checksums and third-party notices.
+
+See the [walkthrough](https://github.com/nutrient-io/nudocs-hub#try-a-review), [self-hosting guide](https://github.com/nutrient-io/nudocs-hub/blob/v0.1.0/docs/SELF-HOSTING.md) and [document processing guide](https://github.com/nutrient-io/nudocs-hub/blob/v0.1.0/docs/NUTRIENT-DWS.md).

@@ -1,0 +1,154 @@
+/* Light and dark design tokens for NuDocs Hub (Apache-2.0).
+   Defined on :root and :root[data-theme="dark"] so portals on document.body inherit natively. */
+
+:root {
+  /* Spacing scale */
+  --bui-spacing-xs: 4px;
+  --bui-spacing-sm: 8px;
+  --bui-spacing-md: 12px;
+  --bui-spacing-lg: 16px;
+  --bui-spacing-xl: 20px;
+  --bui-spacing-2-xl: 24px;
+  --bui-spacing-3-xl: 32px;
+  --bui-spacing-4-xl: 40px;
+  --bui-spacing-5-xl: 48px;
+
+  /* Typography shorthands */
+  --bui-typography-body-xs-regular-font: 400 12px / 1.45 var(--ah-font-sans);
+  --bui-typography-body-xs-medium-font: 500 12px / 1.45 var(--ah-font-sans);
+  --bui-typography-body-sm-regular-font: 400 13.5px / 1.5 var(--ah-font-sans);
+  --bui-typography-body-sm-medium-font: 500 13.5px / 1.5 var(--ah-font-sans);
+  --bui-typography-body-sm-semibold-font: 600 13.5px / 1.5 var(--ah-font-sans);
+  --bui-typography-body-md-regular-font: 400 15px / 1.55 var(--ah-font-sans);
+  --bui-typography-body-md-medium-font: 500 15px / 1.55 var(--ah-font-sans);
+  --bui-typography-body-md-semibold-font: 600 15px / 1.55 var(--ah-font-sans);
+  --bui-typography-label-xs-medium-font: 500 11.5px / 1.35 var(--ah-font-sans);
+  --bui-typography-label-xs-semibold-font: 600 11.5px / 1.35 var(--ah-font-sans);
+  --bui-typography-label-sm-medium-font: 500 12.5px / 1.35 var(--ah-font-sans);
+  --bui-typography-label-sm-semibold-font: 600 12.5px / 1.35 var(--ah-font-sans);
+  --bui-typography-label-md-medium-font: 500 14px / 1.4 var(--ah-font-sans);
+  --bui-typography-label-md-semibold-font: 600 14px / 1.4 var(--ah-font-sans);
+  --bui-typography-heading-h-3-semibold-font: 600 22px / 1.25 var(--ah-font-sans);
+  --bui-typography-heading-h-4-semibold-font: 600 18px / 1.3 var(--ah-font-sans);
+  --bui-typography-heading-h-5-medium-font: 500 16px / 1.35 var(--ah-font-sans);
+  --bui-typography-heading-h-5-semibold-font: 600 16px / 1.35 var(--ah-font-sans);
+  --bui-typography-heading-h-6-semibold-font: 600 14px / 1.35 var(--ah-font-sans);
+
+  /* Light colors */
+  --bui-color-focused-default: #171414;
+  --bui-color-focused-inset: #ffffff;
+
+  --bui-color-background-primary-default: #ffffff;
+  --bui-color-background-primary-subtle: #ffffff;
+  --bui-color-background-primary-medium: #f4f4f6;
+  --bui-color-background-primary-strong: #e7e7ec;
+
+  /* Semantic aliases used by settings surfaces (auto-follow light/dark theme) */
+  --bui-color-bg-surface: var(--bui-color-background-primary-default);
+  --bui-color-border-primary: var(--bui-color-border-medium);
+  --bui-color-fg-primary: var(--bui-color-text-primary);
+  --bui-color-fg-secondary: var(--bui-color-text-secondary);
+  --bui-color-fg-tertiary: var(--bui-color-text-helper);
+
+  --bui-color-background-secondary-subtle: #fbfbfc;
+  --bui-color-background-secondary-medium: #f1f2f5;
+  --bui-color-background-secondary-strong: #e4e4e9;
+
+  --bui-color-background-interactive-enabled: #171414;
+  --bui-color-background-interactive-hovered: #2c2828;
+  --bui-color-background-interactive-active: #0b0909;
+  --bui-color-background-interactive-disabled: #1714144d;
+
+  --bui-color-background-overlay-medium: #11131c57;
+
+  --bui-color-text-primary: #171414;
+  --bui-color-text-secondary: #52545c;
+  --bui-color-text-helper: #666870;
+  --bui-color-text-placeholder: #666870;
+  --bui-color-text-inverse: #ffffff;
+  --bui-color-text-oninteractive: #ffffff;
+  --bui-color-text-onerror: #ffffff;
+  --bui-color-text-interactive-enabled: #171414;
+  --bui-color-text-interactive-hovered: #323236;
+  --bui-color-text-interactive-active: #0b0909;
+
+  --bui-color-border-subtle: #e9e9ed;
+  --bui-color-border-medium: #d4d5dc;
+  --bui-color-border-strong: #a9acb8;
+
+  --bui-color-support-error-subtler: #fef2f2;
+  --bui-color-support-error-subtle: #fee2e2;
+  --bui-color-support-error-medium: #dc2626;
+  --bui-color-support-error-strong: #b91c1c;
+
+  --bui-color-support-success-subtler: #ecfdf5;
+  --bui-color-support-success-subtle: #d1fae5;
+  --bui-color-support-success-medium: #059669;
+  --bui-color-support-success-strong: #047857;
+
+  --bui-color-support-warning-subtler: #fffbeb;
+  --bui-color-support-warning-subtle: #fef3c7;
+  --bui-color-support-warning-medium: #d97706;
+  --bui-color-support-warning-strong: #b45309;
+
+  --bui-color-support-info-subtler: #fff5f3;
+  --bui-color-support-info-subtle: #ffe1db;
+  --bui-color-support-info-medium: #f25f45;
+  --bui-color-support-info-strong: #b83720;
+}
+
+:root[data-theme="dark"] {
+  --bui-color-focused-default: #f7f7f9;
+  --bui-color-focused-inset: #111113;
+
+  --bui-color-background-primary-default: #111113;
+  --bui-color-background-primary-subtle: #111113;
+  --bui-color-background-primary-medium: #1c1d22;
+  --bui-color-background-primary-strong: #272830;
+
+  --bui-color-background-secondary-subtle: #151518;
+  --bui-color-background-secondary-medium: #1a1b20;
+  --bui-color-background-secondary-strong: #272830;
+
+  --bui-color-background-interactive-enabled: #f7f7f9;
+  --bui-color-background-interactive-hovered: #ffffff;
+  --bui-color-background-interactive-active: #ffffff;
+  --bui-color-background-interactive-disabled: #f7f7f94d;
+
+  --bui-color-background-overlay-medium: #00000099;
+
+  --bui-color-text-primary: #f7f7f9;
+  --bui-color-text-secondary: #b5b7c2;
+  --bui-color-text-helper: #9395a1;
+  --bui-color-text-placeholder: #9395a1;
+  --bui-color-text-inverse: #111113;
+  --bui-color-text-oninteractive: #111113;
+  --bui-color-text-onerror: #111113;
+  --bui-color-text-interactive-enabled: #f7f7f9;
+  --bui-color-text-interactive-hovered: #ffffff;
+  --bui-color-text-interactive-active: #ffffff;
+
+  --bui-color-border-subtle: #24252c;
+  --bui-color-border-medium: #343642;
+  --bui-color-border-strong: #4f5263;
+
+  --bui-color-support-error-subtler: #450a0a;
+  --bui-color-support-error-subtle: #7f1d1d;
+  --bui-color-support-error-medium: #f87171;
+  --bui-color-support-error-strong: #fecaca;
+
+  --bui-color-support-success-subtler: #064e3b;
+  --bui-color-support-success-subtle: #065f46;
+  --bui-color-support-success-medium: #34d399;
+  --bui-color-support-success-strong: #a7f3d0;
+
+  --bui-color-support-warning-subtler: #451a03;
+  --bui-color-support-warning-subtle: #78350f;
+  --bui-color-support-warning-medium: #fbbf24;
+  --bui-color-support-warning-strong: #fde68a;
+
+  --bui-color-support-info-subtler: #3a1610;
+  --bui-color-support-info-subtle: #5c2218;
+  --bui-color-support-info-medium: #f25f45;
+  --bui-color-support-info-strong: #ff9480;
+}

@@ -1,0 +1,142 @@
+{
+  "$schema": "./roadmap.schema.json",
+  "title": "NuDocs Hub — Public Open-Source Roadmap",
+  "subtitle": "The v0.1.0 baseline and upcoming community milestones.",
+  "release": "v0.1.0 · Open-source core",
+  "updatedAt": "2026-12-15",
+  "repoSource": "docs/roadmap.json",
+  "renderedArtifact": "docs/ROADMAP-GRAPH.html",
+  "liveArtifact": {
+    "id": "nudocs-hub-roadmap",
+    "url": "https://hub.nudocs.ai/roadmap/"
+  },
+  "phases": [
+    {
+      "id": "core",
+      "label": "Core Platform Baseline (v0.1.0)",
+      "shortLabel": "v0.1.0 Core",
+      "color": "#10b981",
+      "soft": "rgba(16,185,129,0.16)",
+      "sub": "Apache-2.0 workspace, cross-origin sandbox & agent loop"
+    },
+    {
+      "id": "v01",
+      "label": "v0.1.x — Self-Hosting & Ecosystem Polish",
+      "shortLabel": "v0.1.x",
+      "color": "#38bdf8",
+      "soft": "rgba(56,189,248,0.16)",
+      "sub": "OIDC · Prebuilt GHCR · Zero-Config Local · DX Polish"
+    },
+    {
+      "id": "v02",
+      "label": "v0.2 — Zero-Setup Try & Hosted Cloud",
+      "shortLabel": "v0.2+",
+      "color": "#a78bfa",
+      "soft": "rgba(167,139,250,0.16)",
+      "sub": "nhub publish --try · Hosted MCP · Managed Cloud & Enterprise"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "CORE",
+      "phase": "core",
+      "status": "live",
+      "code": "v0.1.0",
+      "title": "Sandboxed NuDocs Hub Core",
+      "sub": "HTML Sandbox · PDF Preview · MCP · Go CLI · Comments · Approvals",
+      "owner": "Core",
+      "pr": "v0.1.0",
+      "migrations": "0000_init (squashed)",
+      "packages": ["core", "sandbox", "hub", "web", "cli"],
+      "summary": "Apache-2.0 Hub source with cross-origin HTML sandbox, built-in read-only browser PDF preview, DOM/text comment pins, level-triggered agent wait loop, capability bridge, 18 MCP tools with native Skills, standalone Go CLI, Slack two-way threads, external guest links, and optional server-side conversions through Nutrient DWS.",
+      "deliverables": [
+        "Two-mode HTML sandbox with 3-engine Playwright negative-control isolation suite",
+        "Read-only PDF preview in the browser and downloads of original Office files",
+        "Closed human-agent review loop: inline comment pins, nhub wait, and human-only approvals"
+      ],
+      "invariant": "Per-org blob isolation, PgBouncer transaction-mode safety, and separate-registrable-domain HTML sandboxing."
+    },
+    {
+      "id": "S1-AUTH",
+      "phase": "v01",
+      "status": "live",
+      "code": "v0.1.0",
+      "title": "OIDC Auth, OAuth 2.1 Broker & Dynamic CLI",
+      "sub": "AUTH_MODE=oidc · RFC 9728/8414 · Scoped Tokens · --device",
+      "owner": "Core",
+      "pr": "v0.1.0",
+      "migrations": "0",
+      "packages": ["core", "hub", "web", "cli"],
+      "summary": "Standard OIDC/OAuth 2.0 browser login (Google, GitHub, Okta, Keycloak, Auth0), built-in Hub OAuth 2.1 + PKCE broker for Streamable HTTP MCP clients, scoped bearer tokens with device-code flow, and origin-agnostic Go CLI.",
+      "deliverables": [
+        "AUTH_MODE=oidc supporting Google, GitHub, Okta, Keycloak, and Auth0",
+        "RFC 9728 + RFC 8414 OAuth 2.1 broker + /settings/tokens + /device flow",
+        "SHA-256 verified standalone Go CLI binaries (nudocs-hub / nhub)"
+      ],
+      "invariant": "Workspace sharing requires delegated permission. Only people can approve a version, issue guest links or grant page capabilities."
+    },
+    {
+      "id": "S1-OSS-UI",
+      "phase": "v01",
+      "status": "live",
+      "code": "v0.1.0",
+      "title": "Apache-2.0 React Aria UI, White-Label & Prebuilt Images",
+      "sub": "React Aria · GHCR :oss · White-Label Guest Branding",
+      "owner": "Core",
+      "pr": "v0.1.0",
+      "migrations": "0000_init",
+      "packages": ["core", "hub", "web", "docs"],
+      "summary": "React Aria UI, multi-architecture images, a local Docker Compose quickstart, white labeling and admin feature flags. Source installations, builds, tests and the OSS image require no Nutrient Web SDK. A separate Viewer edition is planned.",
+      "deliverables": [
+        "CI checks dependency declarations, installed packages and browser assets for the commercial Viewer",
+        "Local Docker Compose quickstart and single-host deployment example",
+        "Configurable BRAND_NAME, FEATURE_GUEST_ATTRIBUTION=0, and /settings/features flags"
+      ],
+      "invariant": "HTML review and native PDF preview in :oss run without a Nutrient account or viewer SDK."
+    },
+    {
+      "id": "V011-DX",
+      "phase": "v01",
+      "status": "planned",
+      "code": "v0.1.1",
+      "title": "`nhub up` & Self-Host Recipes",
+      "sub": "1-Command Local Bootstrap · Proxy/IdP Guides",
+      "owner": "Community + Core",
+      "pr": "Planned",
+      "migrations": "0",
+      "packages": ["web", "cli", "docs"],
+      "summary": "Add a single-command local bootstrap (nhub up) + agent skill packaging, and publish community reverse-proxy and IdP recipes (Traefik, Nginx, Authentik, PocketID).",
+      "deliverables": [
+        "Single-command local setup (nhub up) and npx skills / Claude Code plugin packaging",
+        "Community-tested Traefik, Nginx, Authentik, and Entra ID self-hosting guides"
+      ],
+      "invariant": "Zero breaking schema changes; 100% backwards-compatible upgrade from v0.1.0."
+    },
+    {
+      "id": "V02-TRY",
+      "phase": "v02",
+      "status": "proposed",
+      "code": "v0.2",
+      "title": "Zero-Setup Try (`nhub publish --try`), Hosted MCP & Managed Cloud",
+      "sub": "GitHub-Gated Ephemeral Workspaces · nhub eject · Multi-Tenant Cloud",
+      "owner": "Core (RFC Open)",
+      "pr": "Proposed RFC",
+      "migrations": "TBD",
+      "packages": ["core", "hub", "web", "cli", "infra"],
+      "summary": "Optional zero-Docker hosted experience: GitHub-authenticated ephemeral workspaces via nhub publish --try (with one-command nhub eject to self-hosted Docker Compose), a live hosted Streamable HTTP /mcp endpoint for official MCP directories, and Managed Cloud + Enterprise SAML/SCIM/BYOC.",
+      "deliverables": [
+        "GitHub-gated ephemeral try workspaces (nhub publish --try) with clean nhub eject",
+        "Live hosted /mcp endpoint for Official MCP Registry & Claude/Cursor connectors",
+        "Managed multi-tenant Cloud, SAML 2.0 / SCIM, and AWS BYOC for teams"
+      ],
+      "invariant": "Self-hosted Apache-2.0 core remains first-class forever with full data portability via nhub eject."
+    }
+  ],
+  "edges": [
+    { "from": "CORE", "to": "S1-AUTH" },
+    { "from": "CORE", "to": "S1-OSS-UI" },
+    { "from": "S1-AUTH", "to": "V011-DX" },
+    { "from": "S1-OSS-UI", "to": "V011-DX" },
+    { "from": "V011-DX", "to": "V02-TRY", "dashed": true }
+  ]
+}

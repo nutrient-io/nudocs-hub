@@ -1,0 +1,29 @@
+.wrap {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh var(--bui-spacing-2-xl) var(--bui-spacing-2-xl);
+}
+
+.card {
+  display: grid;
+  gap: var(--bui-spacing-xl);
+  width: 100%;
+  max-width: 440px;
+  padding: var(--bui-spacing-3-xl);
+  border: 1px solid var(--bui-color-border-subtle);
+  border-radius: 12px;
+  background: var(--bui-color-background-primary-subtle);
+}
+
+.title {
+  margin: 0;
+  font: var(--bui-typography-heading-h-4-semibold-font);
+  color: var(--bui-color-text-primary);
+}
+
+.muted {
+  margin: 0;
+  color: var(--bui-color-text-secondary);
+}

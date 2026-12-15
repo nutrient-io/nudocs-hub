@@ -1,0 +1,36 @@
+name: Bug report
+description: Report a bug in NuDocs Hub (server, web UI, HTML sandbox, MCP, or CLI)
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Exact commands, API/MCP call, or UI steps.
+    validations:
+      required: false
+  - type: dropdown
+    id: edition
+    attributes:
+      label: Deployment / Edition
+      options:
+        - Local Docker Compose (:oss)
+        - Self-hosted production (:oss)
+        - Built from source
+        - Standalone CLI (nhub)
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: Version / Environment
+      placeholder: "e.g. v0.1.0, macOS 15 / Ubuntu 24.04, Chromium 131"
+    validations:
+      required: false

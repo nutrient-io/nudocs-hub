@@ -1,0 +1,94 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--bui-spacing-lg);
+}
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: rgba(0, 0, 0, 0.48);
+  backdrop-filter: blur(4px);
+  cursor: default;
+}
+
+.dialog {
+  position: relative;
+  z-index: 1;
+  width: min(420px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: var(--bui-spacing-md);
+  padding: var(--bui-spacing-xl);
+  border-radius: 14px;
+  border: 1px solid var(--bui-color-border-medium);
+  background: var(--bui-color-background-primary-subtle);
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.3);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bui-spacing-md);
+}
+
+.title {
+  margin: 0;
+  font: var(--bui-typography-heading-h-4-semibold-font, var(--bui-typography-heading-h-3-semibold-font));
+  color: var(--bui-color-text-primary);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bui-spacing-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bui-spacing-md);
+  padding: var(--bui-spacing-xs) 0;
+  border-bottom: 1px solid var(--bui-color-border-subtle);
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+.desc {
+  font: var(--bui-typography-body-sm-regular-font);
+  color: var(--bui-color-text-primary);
+}
+
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--bui-color-border-medium);
+  background: var(--bui-color-background-primary-medium);
+  color: var(--bui-color-text-primary);
+  font: var(--bui-typography-label-sm-medium-font);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.note {
+  margin: 0;
+  font: var(--bui-typography-body-xs-regular-font, var(--bui-typography-body-sm-regular-font));
+  color: var(--bui-color-text-secondary);
+}

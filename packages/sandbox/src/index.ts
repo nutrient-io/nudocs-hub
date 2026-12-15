@@ -1,0 +1,97 @@
+// Server entry (`@artifact-hub/sandbox`). The browser half is `@artifact-hub/sandbox/client`.
+
+// The bridge's wire contract (step 4: the relay).
+export {
+  BRIDGE_ANSWER_MAX_BYTES,
+  BRIDGE_BROKER_BUSY,
+  BRIDGE_BROKER_DEADLINE_MS,
+  BRIDGE_BROKER_MAX_FILE_IN_FLIGHT,
+  BRIDGE_BROKER_MAX_IN_FLIGHT,
+  BRIDGE_ERROR_CODES,
+  BRIDGE_ERROR_STATUS,
+  BRIDGE_FILE_CHUNK_BYTES,
+  BRIDGE_FILE_ID_HEADER,
+  BRIDGE_FILE_MAX_BYTES,
+  BRIDGE_FILE_MAX_CHUNKS,
+  BRIDGE_FILE_MEDIA_TYPE_HEADER,
+  BRIDGE_FILE_NAME_HEADER,
+  BRIDGE_FILE_SIZE_HEADER,
+  BRIDGE_JSON_MAX_DEPTH,
+  BRIDGE_LIMIT_KINDS,
+  BRIDGE_MESSAGE_MAX_CHARS,
+  BRIDGE_OPEN_TIMEOUT_MS,
+  BRIDGE_PAGE_TIMEOUT_MS,
+  BRIDGE_PROTOCOL_VERSION,
+  BRIDGE_RENDER_HEADER,
+  BRIDGE_REQUEST_MAX_BYTES,
+  BRIDGE_UNAVAILABLE,
+  BRIDGE_VIEWER_NOTICE_HEADER,
+  type BridgeCall,
+  type BridgeErrorBody,
+  type BridgeErrorCode,
+  type BridgeFileAddReady,
+  type BridgeFileAddStart,
+  type BridgeFileChunk,
+  type BridgeFileDownloadAnswer,
+  type BridgeFileGetStart,
+  type BridgeFileMeta,
+  type BridgeHttpAnswer,
+  type BridgeHubErrorCode,
+  type BridgeLimit,
+  bridgeErrorBody,
+  bridgeFileAddChunkMessage,
+  bridgeFileAddReadyMessage,
+  bridgeFileAddStartMessage,
+  bridgeFileGetChunkMessage,
+  bridgeFileGetStartMessage,
+  decodeBase64Strict,
+  decodeBridgeAnswer,
+  encodeBase64,
+  encodeBridgeAnswer,
+  expectedFileChunks,
+  isHeaderSafeMediaType,
+  isSafeBridgeFileId,
+  parseBridgeCall,
+  parseBridgeFileAddChunk,
+  parseBridgeFileAddReady,
+  parseBridgeFileAddStart,
+  parseBridgeFileGetChunk,
+  parseBridgeFileGetStart,
+  utf8Length,
+} from "./bridge-protocol.js";
+export {
+  CAPABILITY_RULES,
+  type CapabilityFacts,
+  type CapabilityRule,
+  type CapabilityStatus,
+  capabilityStatus,
+  effectiveCapabilities,
+} from "./capabilities.js";
+export {
+  INTERACTIVE_ARTIFACT_CSP,
+  interactiveShimCsp,
+  SCRIPT_CDNS,
+  STATIC_ARTIFACT_CSP,
+  staticShimCsp,
+} from "./csp.js";
+export { type ContentHandlerOptions, createContentHandler } from "./handler.js";
+export { type DataClass, type RenderMode, type RenderModeInput, renderModeFor } from "./modes.js";
+export { ContentOriginError, contentLabelFor, contentOriginFor, parseContentHost } from "./origins.js";
+export { type PreparedArtifact, prepareArtifactHtml, RTC_SPEED_BUMP_SCRIPT } from "./prepare.js";
+export {
+  MAX_SANITISE_PASSES,
+  type SanitiseReport,
+  StaticSanitiseError,
+  sanitisePass,
+  sanitiseStatic,
+} from "./sanitise.js";
+export {
+  INNER_SANDBOX,
+  SHIM_INTERACTIVE_SCRIPT,
+  SHIM_PATHS,
+  SHIM_SCRIPT,
+  SHIM_SCRIPT_HASH,
+  shimDocument,
+  shimHeaders,
+} from "./shim.js";
+export type { ShimBridgeCheck, UnsafeTestOverrides } from "./testOverrides.js";

@@ -1,0 +1,149 @@
+# Typecheck, lint and the test suites, on the services of docker-compose.yml.
+#
+# - Runs on every pushed commit, so a run tests exactly the commit it is attached to (a
+#   `pull_request` run would test a merge with main instead). A receipt can therefore name a
+#   green run on a head sha. A cancelled, skipped or pending run is not a pass.
+# - No repository secrets, and nothing here calls DWS: no DWS_API_KEY exists in this environment,
+#   so the document viewers report "not configured", as in the tests. Keep it that way; a check
+#   that needs a key is a local check with a receipt line.
+# - Actions are pinned to commit shas; the comment beside each names the release it is.
+# - Not run here: the sandbox isolation suite (`pnpm test:isolation`). It fails on purpose on
+#   the known interactive-mode findings (docs/ARCHITECTURE.md), so its exit code cannot gate.
+# - The browser tests run in Chromium and Firefox. Both browsers enforce Cross-Origin-Opener-Policy
+#   under Playwright 1.65.1 (see docs/ARCHITECTURE.md).
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # A newer push to a branch replaces the run for the older one. Never on main: every merge
+  # keeps its own completed run.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  # The Node version of the image (Dockerfile) and of local development (.nvmrc says 22).
+  NODE_VERSION: 22.16.0
+
+jobs:
+  checks:
+    name: Typecheck, lint, tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: packages/cli/go.mod
+          cache-dependency-path: packages/cli/go.sum
+      - name: Go CLI formatting and unit tests
+        working-directory: packages/cli
+        run: |
+          test -z "$(gofmt -l *.go)"
+          go test ./...
+          go vet ./...
+      - name: pnpm (the version in package.json's packageManager)
+        run: corepack enable
+      - run: node scripts/check-oss-hygiene.mjs
+      - id: install
+        run: pnpm install --frozen-lockfile
+      # The three checks below each run whatever the others did, so one run reports every
+      # failing check, not only the first.
+      - run: pnpm lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - run: pnpm typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - run: pnpm roadmap:check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - name: Verify the installed OSS dependency tree
+        run: node scripts/check-oss-hygiene.mjs --installed
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - name: OSS web build & output inventory (zero proprietary viewer assets)
+        run: |
+          pnpm build:web
+          test ! -f apps/web/dist/docx.html
+          test ! -d apps/web/dist/assets/document-authoring
+          test ! -d apps/web/dist/assets/nutrient-sdk
+          grep -q '"nutrientViewers": false' apps/web/dist/viewer-edition.json
+          test -z "$(find apps/web/dist \( -iname "*nutrient*" -o -iname "*pspdfkit*" -o -iname "*baseline*" -o -iname "*document-authoring*" \) -print -quit)"
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - name: Postgres 16, PgBouncer and the object store
+        id: services
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm db:up
+      # Run all workspace test suites except @artifact-hub/hub here; hub tests run in parallel in
+      # the hub-tests job so core (2.5m) and hub (3.5m) execute concurrently.
+      - run: pnpm -r --filter '!artifact-hub' --filter '!@artifact-hub/hub' --if-present test
+        if: ${{ !cancelled() && steps.services.outcome == 'success' }}
+      - name: Service logs
+        if: ${{ failure() && steps.services.outcome != 'skipped' }}
+        run: docker compose logs --no-color --tail 200
+
+  hub-tests:
+    name: Hub tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: pnpm (the version in package.json's packageManager)
+        run: corepack enable
+      - run: node scripts/check-oss-hygiene.mjs
+      - run: pnpm install --frozen-lockfile
+      - name: Postgres 16, PgBouncer and the object store
+        id: services
+        run: pnpm db:up
+      - run: pnpm --filter @artifact-hub/hub test
+      - name: Service logs
+        if: ${{ failure() && steps.services.outcome != 'skipped' }}
+        run: docker compose logs --no-color --tail 200
+
+  e2e:
+    name: Browser tests (${{ matrix.browser }} ${{ matrix.shard }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
+        shard: ["1/3", "2/3", "3/3"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: pnpm (the version in package.json's packageManager)
+        run: corepack enable
+      - run: node scripts/check-oss-hygiene.mjs
+      - run: pnpm install --frozen-lockfile
+      - name: Install ${{ matrix.browser }} for the pinned Playwright version
+        run: pnpm --filter @artifact-hub/web exec playwright install --with-deps ${{ matrix.browser }}
+      - name: Postgres 16
+        run: docker compose up -d --wait postgres
+      # Use the same SDK-free web build as the shipped application.
+      - run: pnpm --filter @artifact-hub/web exec playwright test --project=${{ matrix.browser }} --shard=${{ matrix.shard }}
+      - name: Hub and service logs
+        if: failure()
+        run: |
+          cat apps/web/test-results/hub.log || true
+          docker compose logs --no-color --tail 200

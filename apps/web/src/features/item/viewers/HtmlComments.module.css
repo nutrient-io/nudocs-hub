@@ -1,0 +1,456 @@
+.layer {
+  --comment-accent: var(--ah-accent, #f25f45);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Elevated floating canvas pill dock — Bottom (56px off floor) or Left side. The artifact gets
+   blank space at its end to scroll past it (DOCK_END_SPACE_PX in packages/sandbox). */
+.dockWrap {
+  position: absolute;
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.dockWrap[data-dock="bottom"] {
+  left: 50%;
+  bottom: 56px;
+  transform: translateX(-50%);
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dockWrap[data-dock="left"] {
+  left: 22px;
+  top: 50%;
+  transform: translateY(-50%);
+  flex-direction: row-reverse;
+  gap: 10px;
+}
+
+.dock {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--bui-color-border-medium);
+  border-radius: 999px;
+  background: var(--bui-color-background-primary-subtle);
+  box-shadow: var(--ah-dock-shadow);
+  pointer-events: auto;
+}
+
+.dockWrap[data-dock="left"] .dock {
+  flex-direction: column;
+}
+
+.dockBtn {
+  position: relative;
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--bui-color-text-secondary);
+  cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease,
+    transform 0.12s ease;
+}
+
+.dockBtn:hover {
+  background: var(--bui-color-background-primary-medium);
+  color: var(--bui-color-text-primary);
+}
+
+.dockBtn:focus-visible {
+  outline: 2px solid var(--bui-color-focused-default);
+  outline-offset: 2px;
+}
+
+.dockBtnActive,
+.dockBtnActive:hover {
+  background: var(--bui-color-background-interactive-enabled);
+  color: var(--bui-color-text-oninteractive);
+}
+
+.dockBtnPinActive,
+.dockBtnPinActive:hover {
+  background: var(--comment-accent);
+  color: #ffffff;
+}
+
+.dockBtnOpen {
+  background: var(--bui-color-background-primary-medium);
+  color: var(--bui-color-text-primary);
+}
+
+.dockBtnDim {
+  opacity: 0.55;
+}
+
+.dockAccentDot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--comment-accent);
+}
+
+.dockDivider {
+  width: 1px;
+  height: 22px;
+  margin: 0 2px;
+  background: var(--bui-color-border-subtle);
+  flex: none;
+}
+
+.dockWrap[data-dock="left"] .dockDivider {
+  width: 22px;
+  height: 1px;
+  margin: 2px 0;
+}
+
+/* Floating visibility segmented flyout (Hide | Pins | Highlight) */
+.visibilityFlyout {
+  padding: 4px;
+  border: 1px solid var(--bui-color-border-medium);
+  border-radius: 12px;
+  background: var(--bui-color-background-primary-subtle);
+  box-shadow: var(--ah-shadow-md);
+  pointer-events: auto;
+}
+
+.displayControl {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 30px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--bui-color-background-secondary-subtle);
+}
+
+.displayOption {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 6px;
+  color: var(--bui-color-text-secondary);
+  font: var(--bui-typography-label-xs-medium-font);
+  letter-spacing: -0.005em;
+  line-height: 1;
+  user-select: none;
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.displayOption input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.displayOptionLabel {
+  white-space: nowrap;
+}
+
+.displayOption:hover {
+  background: var(--bui-color-background-primary-medium);
+  color: var(--bui-color-text-primary);
+}
+
+.displayOption:has(input:checked) {
+  background: var(--bui-color-background-interactive-enabled);
+  color: var(--bui-color-text-oninteractive);
+}
+
+.displayOption:has(input:focus-visible) {
+  outline: 2px solid var(--bui-color-focused-default);
+  outline-offset: 2px;
+}
+
+/* Text-selection inline "Add comment" floating pill */
+.selectionPill {
+  appearance: none;
+  position: absolute;
+  z-index: 25;
+  left: clamp(76px, var(--pin-x, 50%), 100% - 76px);
+  top: clamp(46px, var(--pin-y, 46px) - 10px, 100% - 46px);
+  transform: translate(-50%, -100%);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--bui-color-background-interactive-enabled);
+  color: var(--bui-color-text-oninteractive);
+  box-shadow: var(--ah-dock-shadow);
+  font: var(--bui-typography-label-sm-medium-font);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  transition:
+    background-color 0.12s ease,
+    transform 0.12s ease;
+}
+
+.selectionPill:hover {
+  background: var(--bui-color-background-interactive-hovered);
+  transform: translate(-50%, calc(-100% - 1px));
+}
+
+.selectionPill:focus-visible {
+  outline: 2px solid var(--bui-color-focused-default);
+  outline-offset: 2px;
+}
+
+.selectionPillIcon {
+  color: var(--comment-accent);
+  flex: none;
+}
+
+.placementHint {
+  position: absolute;
+  top: var(--bui-spacing-lg);
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 8px 16px;
+  border: 1px solid var(--bui-color-border-medium);
+  border-radius: 999px;
+  background: var(--bui-color-background-primary-subtle);
+  color: var(--bui-color-text-primary);
+  box-shadow: var(--ah-shadow-md);
+  font: var(--bui-typography-label-sm-medium-font);
+  text-align: center;
+}
+
+/* Element pins: the passage marker's shape, always at full size, its pointed (bottom-left) corner
+   on the spot that was clicked. Quiet at rest, coral when hovered, focused or open. The pin being
+   composed is coral from the start. */
+.pin,
+.selectedPin {
+  --pin-size: 20px;
+  position: absolute;
+  left: clamp(4px, var(--pin-x), 100% - var(--pin-size) - 4px);
+  top: clamp(var(--pin-size) + 4px, var(--pin-y), 100% - 4px);
+  translate: 0 -100%;
+  display: grid;
+  place-items: center;
+  width: var(--pin-size);
+  height: var(--pin-size);
+  padding: 0;
+  border: 1px solid var(--bui-color-border-medium);
+  border-radius: 50% 50% 50% 4px;
+  background: var(--bui-color-background-primary-subtle);
+  color: var(--bui-color-text-secondary);
+  box-shadow: 0 1px 3px rgb(23 20 20 / 14%);
+  transition:
+    background-color 0.12s ease,
+    border-color 0.12s ease,
+    color 0.12s ease,
+    transform 0.12s ease;
+}
+
+.pin:not(:disabled) {
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.selectedPin,
+.pin[data-selected],
+.pin:hover:not(:disabled),
+.pin:focus-visible {
+  border-color: var(--comment-accent);
+  background: var(--comment-accent);
+  color: #ffffff;
+  z-index: 2;
+}
+
+.highlight {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2.5px solid var(--comment-accent);
+  border-radius: 5px;
+  background: rgb(242 95 69 / 12%);
+  box-shadow:
+    0 0 0 2px rgb(255 255 255 / 92%),
+    0 4px 14px rgb(23 20 20 / 16%);
+}
+
+[data-comment-display="highlighted"] .pin {
+  box-shadow:
+    0 0 0 3px rgb(242 95 69 / 30%),
+    0 1px 3px rgb(23 20 20 / 14%);
+}
+
+.popover {
+  --popover-width: min(360px, 100% - 24px);
+  --popover-height: min(420px, 100% - 140px);
+  position: absolute;
+  z-index: 25;
+  left: clamp(12px, var(--pin-x, 100%) + 28px, 100% - var(--popover-width) - 12px);
+  top: clamp(12px, var(--pin-y, 24px), max(12px, 100% - var(--popover-height) - 124px));
+  display: flex;
+  flex-direction: column;
+  width: var(--popover-width);
+  max-height: var(--popover-height);
+  border: 1px solid var(--bui-color-border-medium);
+  border-radius: 14px;
+  background: var(--bui-color-background-primary-subtle);
+  color: var(--bui-color-text-primary);
+  box-shadow: var(--ah-shadow-lg);
+  pointer-events: auto;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--bui-spacing-sm);
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--bui-color-border-subtle);
+}
+
+.header h2 {
+  margin: 0;
+  font: var(--bui-typography-label-md-semibold-font);
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--bui-color-text-secondary);
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--bui-color-background-primary-medium);
+  color: var(--bui-color-text-primary);
+}
+
+.close:focus-visible,
+.pin:focus-visible {
+  outline: 2px solid var(--bui-color-focused-default);
+  outline-offset: 2px;
+}
+
+.content {
+  display: grid;
+  gap: var(--bui-spacing-md);
+  min-height: 0;
+  padding: 12px 14px 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* A highlighted passage's thread: a footnote-sized dot on the top-right corner of the passage's
+   last line, so it stays next to the words without covering them. Hovering the dot or the passage,
+   focusing it, or opening its thread grows it into a marker saying who started the thread. The
+   bottom-left corner stays put, so it grows up and to the right. */
+.marker {
+  --marker-size: 9px;
+  position: absolute;
+  left: clamp(4px, var(--pin-x) - 3px, 100% - var(--marker-size) - 4px);
+  top: clamp(4px, var(--pin-y) + 5px, 100%);
+  translate: 0 -100%;
+  display: grid;
+  place-items: center;
+  width: var(--marker-size);
+  height: var(--marker-size);
+  padding: 0;
+  overflow: hidden;
+  border: 1.5px solid var(--bui-color-background-primary-subtle);
+  border-radius: 50% 50% 50% 4px;
+  background: var(--comment-accent);
+  color: transparent;
+  box-shadow: 0 0 0 1px rgb(242 95 69 / 35%);
+  transition:
+    width 0.12s ease,
+    height 0.12s ease,
+    background-color 0.12s ease,
+    border-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.marker > * {
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+
+.markerInitials {
+  font: var(--bui-typography-label-sm-medium-font);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+
+.marker:not(:disabled):not([aria-hidden="true"]) {
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+/* Grown: who started the thread. Muted when only the passage is hovered, coral on the marker
+   itself, on focus, or while its thread is open. */
+.marker[data-expanded],
+.marker[data-selected],
+.marker:hover:not(:disabled),
+.marker:focus-visible {
+  --marker-size: 20px;
+  z-index: 2;
+  border-color: var(--bui-color-border-medium);
+  background: var(--bui-color-background-primary-subtle);
+  color: var(--bui-color-text-secondary);
+  box-shadow: 0 1px 3px rgb(23 20 20 / 14%);
+}
+
+.marker:is([data-expanded], [data-selected], :hover:not(:disabled), :focus-visible) > * {
+  opacity: 1;
+}
+
+.marker[data-selected],
+.marker:hover:not(:disabled),
+.marker:focus-visible {
+  border-color: var(--comment-accent);
+  background: var(--comment-accent);
+  color: #ffffff;
+}
+
+.marker:focus-visible {
+  outline: 2px solid var(--bui-color-focused-default);
+  outline-offset: 2px;
+}

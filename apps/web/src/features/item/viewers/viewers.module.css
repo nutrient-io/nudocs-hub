@@ -1,0 +1,131 @@
+.viewer {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.modeBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-height: 20px;
+}
+
+.modeText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font: var(--bui-typography-body-xs-regular-font);
+  color: var(--bui-color-text-helper);
+}
+
+.muted {
+  margin: 0;
+  color: var(--bui-color-text-secondary);
+}
+
+/* Hub-owned privacy notice pinned at the top of the full-screen canvas while `viewer` is effective.
+   Sits above the slide-over chrome drawer (z-index: 50) so approving `viewer` while the drawer is
+   open never occludes the privacy notice (`isViewerNoticeVisible`). */
+.viewerNotice {
+  position: sticky;
+  top: var(--hub-header-height, 0px);
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  gap: var(--bui-spacing-md);
+  padding: var(--bui-spacing-sm) var(--bui-spacing-lg);
+  border-bottom: 1px solid var(--bui-color-support-warning-medium);
+  background: var(--bui-color-support-warning-subtler);
+  color: var(--bui-color-text-primary);
+  font: var(--bui-typography-body-sm-medium-font);
+}
+
+/* Edge-to-edge full-screen stage filling the entire viewport left by any active top notice/edit bar. */
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bui-color-background-primary-subtle);
+}
+
+.frame {
+  position: absolute;
+  inset: 0;
+}
+
+.frame iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--bui-spacing-2-xl);
+  background: var(--bui-color-background-primary-subtle);
+}
+
+.unavailable {
+  display: grid;
+  gap: var(--bui-spacing-md);
+  max-width: 560px;
+  padding: var(--bui-spacing-2-xl);
+  border: 1px solid var(--bui-color-border-subtle);
+  border-radius: 12px;
+  background: var(--bui-color-background-primary-subtle);
+}
+
+.unavailableTitle {
+  margin: 0;
+  font: var(--bui-typography-heading-h-5-semibold-font);
+  color: var(--bui-color-text-primary);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bui-spacing-md);
+}
+
+.nativePdfBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--bui-spacing-sm) var(--bui-spacing-lg);
+  padding: var(--bui-spacing-sm) var(--bui-spacing-lg);
+  border-bottom: 1px solid var(--bui-color-border-subtle);
+  background: var(--bui-color-background-primary-subtle);
+}
+
+.nativePdfInfo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bui-spacing-xs) var(--bui-spacing-md);
+  font: var(--bui-typography-body-sm-regular-font);
+  color: var(--bui-color-text-secondary);
+}
+
+.nativePdfLabel {
+  font: var(--bui-typography-label-sm-medium-font);
+  color: var(--bui-color-text-primary);
+}
+
+.nativePdfFrame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #ffffff;
+}

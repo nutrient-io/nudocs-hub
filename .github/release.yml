@@ -1,0 +1,43 @@
+# Categorized release notes configuration for GitHub Releases (.github/workflows/release.yml).
+# Docs: https://docs.github.com/en/repositories/releasing-projects-on-github/automatically-generated-release-notes
+
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+      - skip-changelog
+    authors:
+      - dependabot
+      - renovate
+  categories:
+    - title: Breaking Changes
+      labels:
+        - breaking
+        - breaking-change
+    - title: Features
+      labels:
+        - enhancement
+        - feature
+        - feat
+    - title: Bug Fixes
+      labels:
+        - bug
+        - fix
+        - bugfix
+    - title: Security & Hardening
+      labels:
+        - security
+        - hardening
+    - title: Documentation & Roadmap
+      labels:
+        - documentation
+        - docs
+        - roadmap
+    - title: Maintenance & CI
+      labels:
+        - chore
+        - ci
+        - dependencies
+    - title: Other Changes
+      labels:
+        - "*"

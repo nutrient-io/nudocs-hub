@@ -1,0 +1,29 @@
+{
+  "name": "artifact-hub",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.23.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "db:up": "docker compose up -d --wait postgres pgbouncer objectstore",
+    "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter @artifact-hub/core db:migrate",
+    "dev:hub": "pnpm --filter @artifact-hub/hub dev",
+    "start:hub": "pnpm --filter @artifact-hub/hub start",
+    "build:web": "pnpm --filter @artifact-hub/web build",
+    "test": "pnpm -r --if-present test",
+    "test:isolation": "pnpm --filter @artifact-hub/sandbox test:isolation",
+    "test:e2e": "pnpm --filter @artifact-hub/web test:e2e",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "roadmap:build": "node scripts/build-roadmap-graph.mjs",
+    "roadmap:check": "node scripts/build-roadmap-graph.mjs --check",
+    "hygiene:check": "node scripts/check-oss-hygiene.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.4"
+  }
+}

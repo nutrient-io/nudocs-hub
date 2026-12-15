@@ -1,0 +1,7 @@
+packages:
+  - "packages/*"
+  - "apps/*"
+
+# drizzle-kit loads its TypeScript config through esbuild.
+onlyBuiltDependencies:
+  - esbuild

@@ -1,0 +1,21 @@
+/* Matches the app's hint pills (HtmlComments .placementHint): the dock's surface and border,
+   the sans label font, no arrow and no shadow. Sized to its text; long text wraps at 360px. */
+.tip {
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 32px));
+  padding: 6px 12px;
+  border: 1px solid var(--bui-color-border-medium);
+  /* 16px: a full pill on one line (30px tall), a rounded box if the text wraps. */
+  border-radius: var(--bui-rounded-sm);
+  background: var(--bui-color-background-primary-subtle);
+  color: var(--bui-color-text-primary);
+  box-shadow: none;
+  font: var(--bui-typography-label-sm-medium-font);
+  font-family: var(--ah-font-sans);
+  font-size: 13px;
+  line-height: 18px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  z-index: 60;
+}

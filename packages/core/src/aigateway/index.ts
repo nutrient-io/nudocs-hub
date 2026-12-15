@@ -1,0 +1,27 @@
+export {
+  AI_GATEWAY_DEFAULT_BASE_URL,
+  AI_GATEWAY_DEFAULT_MAX_RESPONSE_BYTES,
+  AI_GATEWAY_DEFAULT_MODEL,
+  AI_GATEWAY_DEFAULT_MODELS,
+  AI_GATEWAY_DEFAULT_TIMEOUT_MS,
+  AI_GATEWAY_ENV_VARS,
+  AI_GATEWAY_MAX_ERROR_BYTES,
+  AiGatewayConfigError,
+  type AiGatewayFromEnvConfig,
+  aiGatewayFromEnv,
+  DwsAiGatewayClient,
+  type DwsAiGatewayClientOptions,
+} from "./dws.js";
+export {
+  AI_GATEWAY_ERROR_KINDS,
+  AI_MESSAGE_ROLES,
+  AI_MODEL_NAME_PATTERN,
+  type AiCompletionMessage,
+  type AiCompletionRequest,
+  type AiCompletionResult,
+  AiGatewayError,
+  type AiGatewayErrorKind,
+  type AiGatewayProvider,
+  type AiMessageRole,
+  type AiTokenUsage,
+} from "./types.js";

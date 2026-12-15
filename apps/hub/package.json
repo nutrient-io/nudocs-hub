@@ -1,0 +1,36 @@
+{
+  "name": "@artifact-hub/hub",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The artifact-hub HTTP service: authentication, agent tokens, publish, versions, sharing and content.",
+  "exports": {
+    ".": "./src/app.ts",
+    "./testing": "./test/helpers.ts",
+    "./testing/slack": "./test/slack-rig.ts"
+  },
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../../.env src/server.ts",
+    "start": "node --import tsx src/server.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@artifact-hub/core": "workspace:*",
+    "@artifact-hub/sandbox": "workspace:*",
+    "@aws-sdk/client-s3": "3.1161.0",
+    "@hono/node-server": "^2.1.5",
+    "@modelcontextprotocol/server": "2.4.0",
+    "hono": "^4.13.16",
+    "jose": "^6.2.14",
+    "tsx": "^4.23.15",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "@types/node": "^22.20.5",
+    "postgres": "^4.0.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.5"
+  }
+}

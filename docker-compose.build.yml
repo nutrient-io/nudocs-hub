@@ -1,0 +1,16 @@
+# Source-build override for NuDocs Hub (`nudocs-hub`).
+#
+# Local evaluation from source:
+#   docker compose -f docker-compose.local.yml -f docker-compose.build.yml up --build
+#
+# Self-hosted stack from source:
+#   docker compose --env-file .env.selfhost -f docker-compose.selfhost.yml -f docker-compose.build.yml up -d --build
+#
+# Building from source needs no commercial SDK or API key.
+
+services:
+  hub:
+    image: ${NUDOCS_HUB_IMAGE:-nudocs-hub:local}
+    build:
+      context: .
+      dockerfile: Dockerfile

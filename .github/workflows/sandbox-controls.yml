@@ -1,0 +1,104 @@
+# The sandbox isolation suite's negative controls (packages/sandbox/scripts/controls.ts).
+#
+# - What gates: `pnpm --filter @artifact-hub/sandbox test:controls`. For each test-only switch
+#   the runner runs a slice of the suite with that one layer turned off and compares it with a
+#   secure baseline of the same slice. It exits 0 only when every test a switch is expected to
+#   break newly fails on an assertion, and S1, S2, S3 and S5 are each breached by some control.
+# - What is report only: the isolation suite itself (`test:isolation`) runs once after the
+#   controls. It fails on purpose on the known interactive-mode findings (docs/ARCHITECTURE.md),
+#   and its Linux results are not pinned yet, so its exit code is ignored. Its results.json is
+#   checked for being usable (scripts/check-report.ts), not for its results, and is uploaded
+#   with the controls table as the artifact `sandbox-isolation-reports`.
+# - Why not in ci.yml: the controls run 16 switched slices of the suite plus their baselines
+#   (17 to 24 minutes on a 16-core laptop; the runner time is not yet known), and every merge
+#   waits for a completed green run of every workflow on its head. Most changes cannot affect
+#   the sandbox, so this runs only when packages/sandbox or this file changes, and on demand
+#   (workflow_dispatch). The package uses nothing from the rest of the repository except the
+#   install: pnpm-lock.yaml, the root package.json (its packageManager pin) and
+#   pnpm-workspace.yaml. A change to those alone does not start it, so run it by hand when one
+#   could matter. A push that does not start it has no run of it on its head, which says
+#   nothing either way about the sandbox.
+# - The path filter compares a push with the branch's previous tip, not with main. So a branch
+#   that changed packages/sandbox and then gets a push that does not (a docs fix, say) has no
+#   run on its new head; before merging such a branch, run this workflow by hand on that head
+#   or make its last push touch a filtered path. workflow_dispatch works only once this file is
+#   on main. Tags do not start it (branches: "**"); GitHub does not apply paths to tags.
+# - Like ci.yml: runs on pushed commits, not pull_request merges; no repository secrets, nothing
+#   calls DWS; actions are pinned to commit shas, with the release named beside each. The
+#   recorded results in packages/sandbox/README.md are from macOS. Linux engines may differ: a
+#   control whose test does not pass at baseline here is "moot" in the table and does not fail
+#   the row, so read the table, not only the colour. Nothing here needs Postgres: the suite's
+#   harness is a stub hub on loopback ports (packages/sandbox/README.md, "Run").
+name: Sandbox controls
+
+on:
+  push:
+    branches:
+      - "**"
+    paths:
+      - "packages/sandbox/**"
+      - ".github/workflows/sandbox-controls.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A newer push to a branch replaces the run for the older one. Never on main: each run there
+  # has a group of its own (its run id), so a later merge neither cancels a running run nor
+  # replaces a pending one, and every merge keeps its own completed run.
+  group: sandbox-controls-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  # The Node version of the image (Dockerfile) and of local development (.nvmrc says 22).
+  NODE_VERSION: 22.16.0
+
+jobs:
+  isolation-controls:
+    name: Sandbox isolation controls (Chromium, Firefox, WebKit)
+    runs-on: ubuntu-24.04
+    # A guess: the controls alone took 17 to 24 minutes locally on macOS arm64.
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: pnpm (the version in package.json's packageManager)
+        run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: Chromium, Firefox and WebKit for the sandbox package's pinned Playwright version
+        id: browsers
+        run: pnpm --filter @artifact-hub/sandbox exec playwright install --with-deps chromium firefox webkit
+      - name: Negative controls (gate)
+        run: pnpm --filter @artifact-hub/sandbox test:controls
+      # Report only. The suite fails on purpose (G1b, G3a, G3c and failing calibrations), and its
+      # Linux results have not been pinned yet, so this step's exit code is ignored and its
+      # colour says nothing. Read the uploaded results.json instead; a later change can pin the
+      # Linux baseline from it.
+      - name: Isolation suite, report only (fails on purpose; result not checked)
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
+        continue-on-error: true
+        run: pnpm --filter @artifact-hub/sandbox test:isolation
+      # The report itself is checked even though the suite's result is not: a missing or
+      # unparsable results.json, an error outside any test (the harness never became ready) or
+      # a project with no results fails the job with an "Isolation suite report unusable"
+      # annotation. The upload below still runs, so the controls diagnostics are kept.
+      - name: Isolation suite report is usable (file, JSON, all four projects, no harness errors)
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
+        working-directory: packages/sandbox
+        run: node --import tsx scripts/check-report.ts test-results/results.json
+      - name: Upload the controls table and the isolation results
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sandbox-isolation-reports
+          path: |
+            packages/sandbox/test-reports/controls/
+            packages/sandbox/test-results/results.json
+          if-no-files-found: warn
+          retention-days: 30

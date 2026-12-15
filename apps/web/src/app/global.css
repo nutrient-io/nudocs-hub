@@ -1,0 +1,63 @@
+/* The body carries the theme variables (PortalThemeBridge), so the page behind the app and
+   the overlays share the theme's background. */
+:root {
+  --ah-accent: #f25f45;
+  --ah-accent-soft: rgba(242, 95, 69, 0.11);
+  --ah-accent-ink: #b83720;
+  --ah-highlight-bg: rgba(242, 95, 69, 0.14);
+  --ah-highlight-active: rgba(242, 95, 69, 0.28);
+
+  --ah-font-display: "Iowan Old Style", "Charter", "Palatino Linotype", Georgia, serif;
+  --ah-font-sans: "ABC Monument Grotesk", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  --ah-font-mono:
+    "ABC Monument Grotesk Semi-Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --ah-btn-shadow: 0 1px 2px rgba(17, 19, 28, 0.06), inset 0 1px 0 #ffffff;
+  --ah-cta-shadow: 0 2px 8px rgba(23, 20, 20, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --ah-dock-shadow:
+    0 14px 36px rgba(17, 19, 28, 0.13), 0 3px 10px rgba(17, 19, 28, 0.07), 0 0 0 1px rgba(23, 20, 20, 0.1);
+  --ah-shadow-sm: 0 1px 2px rgba(17, 19, 28, 0.06);
+  --ah-shadow-md: 0 10px 28px rgba(17, 19, 28, 0.1), 0 2px 6px rgba(17, 19, 28, 0.06);
+  --ah-shadow-lg: 0 20px 52px rgba(17, 19, 28, 0.14), 0 2px 8px rgba(17, 19, 28, 0.06);
+  --ah-code-bg: var(--bui-color-background-primary-medium);
+  --ah-code-border: var(--bui-color-border-subtle);
+}
+
+:root[data-theme="dark"] {
+  --ah-accent: #f25f45;
+  --ah-accent-soft: rgba(242, 95, 69, 0.18);
+  --ah-accent-ink: #ff9480;
+  --ah-highlight-bg: rgba(242, 95, 69, 0.22);
+  --ah-highlight-active: rgba(242, 95, 69, 0.36);
+
+  --ah-btn-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --ah-cta-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  --ah-dock-shadow:
+    0 18px 42px rgba(0, 0, 0, 0.68), 0 3px 10px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(255, 255, 255, 0.13);
+  --ah-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --ah-shadow-md: 0 10px 28px rgba(0, 0, 0, 0.48), 0 2px 6px rgba(0, 0, 0, 0.32);
+  --ah-shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.72), 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--bui-color-background-primary-subtle);
+  color: var(--bui-color-text-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+#root {
+  min-height: 100vh;
+}

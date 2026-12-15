@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Files capability check</title>
+</head>
+<body data-n="0">
+<!--
+  Milestone 6c E2E fixture: declares the `files` capability, shows `window.hub.capabilities`, and
+  calls `files.add`, `files.list`, `files.get`, and (negative control) `files.delete` on demand.
+  Each click increments `body[data-n]` and writes `<n>: <json>` into `#last`.
+-->
+<h1>Files capability check</h1>
+<p>Capabilities: <span id="caps">pending</span></p>
+<p>Last: <span id="last">none</span></p>
+<div>
+  <input id="name" type="text" value="sample.bin">
+  <input id="media-type" type="text" value="application/octet-stream">
+  <input id="hex" type="text" value="000102ff">
+  <input id="file-id" type="text" value="">
+</div>
+<div>
+  <button id="add-file" type="button">Add file</button>
+  <button id="list-files" type="button">List files</button>
+  <button id="get-file" type="button">Get file</button>
+  <button id="try-delete" type="button">Try delete</button>
+</div>
+<script>
+  const show = (id, text) => { document.getElementById(id).textContent = text; };
+  const val = (id) => document.getElementById(id).value;
+  show("caps", JSON.stringify(window.hub.capabilities));
+
+  function hexToBytes(hex) {
+    const clean = hex.trim();
+    if (clean.length === 0) return new Uint8Array(0);
+    const out = new Uint8Array(clean.length / 2);
+    for (let i = 0; i < out.length; i++) {
+      out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+    }
+    return out;
+  }
+
+  function bytesToHex(bytes) {
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  function run(fn) {
+    const n = Number(document.body.getAttribute("data-n")) + 1;
+    document.body.setAttribute("data-n", String(n));
+    show("last", `${n}: pending`);
+    Promise.resolve()
+      .then(fn)
+      .then(
+        (result) => { show("last", `${n}: ${JSON.stringify({ ok: true, result })}`); },
+        (error) => { show("last", `${n}: ${JSON.stringify({ ok: false, error })}`); }
+      );
+  }
+
+  document.getElementById("add-file").addEventListener("click", () => {
+    run(() => {
+      const name = val("name");
+      const mediaType = val("media-type").trim();
+      const data = hexToBytes(val("hex"));
+      const params = mediaType ? { name, media_type: mediaType, data } : { name, data };
+      return window.hub.call("files.add", params);
+    });
+  });
+
+  document.getElementById("list-files").addEventListener("click", () => {
+    run(() => window.hub.call("files.list", {}));
+  });
+
+  document.getElementById("get-file").addEventListener("click", () => {
+    run(async () => {
+      const result = await window.hub.call("files.get", { id: val("file-id") });
+      return {
+        id: result.id,
+        name: result.name,
+        media_type: result.media_type,
+        size: result.size,
+        is_uint8array: result.data instanceof Uint8Array,
+        data_hex: result.data instanceof Uint8Array ? bytesToHex(result.data) : null,
+        result_keys: Object.keys(result).sort(),
+      };
+    });
+  });
+
+  document.getElementById("try-delete").addEventListener("click", () => {
+    run(() => window.hub.call("files.delete", { id: val("file-id") }));
+  });
+</script>
+</body>
+</html>

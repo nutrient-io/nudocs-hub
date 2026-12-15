@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ask a model</title>
+</head>
+<body data-n="0">
+<!--
+  Minimal interactive HTML artifact for Milestone 7 E2E (bridge-ai.spec.ts).
+  Declares the `ai` capability at publish time, renders `hub.capabilities` in #caps, and invokes
+  `hub.call("ai.ask", ...)` when #ask is pressed. Each press increments body[data-n] and settles
+  into #last as "<n>: ok <text>" or "<n>: error <code>", so tests wait deterministically.
+-->
+<h1>Ask a model</h1>
+<p>This page may use: <span id="caps">pending</span></p>
+<label for="prompt">Question:</label>
+<input id="prompt" type="text" value="What is 2 + 2?">
+<button id="ask" type="button">Ask model</button>
+<p>Model: <span id="model">none</span></p>
+<p>Tokens: <span id="usage">none</span></p>
+<p>Answer: <span id="answer">none</span></p>
+<p>Last: <span id="last">none</span></p>
+<script>
+  const show = (id, text) => { document.getElementById(id).textContent = text; };
+  const next = () => {
+    const n = Number(document.body.getAttribute("data-n")) + 1;
+    document.body.setAttribute("data-n", String(n));
+    show("last", `${n}: pending`);
+    return n;
+  };
+  show("caps", JSON.stringify(hub.capabilities));
+  document.getElementById("ask").addEventListener("click", () => {
+    const n = next();
+    const prompt = document.getElementById("prompt").value;
+    hub.call("ai.ask", { prompt }).then(
+      (r) => {
+        show("model", String(r.model));
+        show("usage", String(r.usage?.total_tokens));
+        show("answer", String(r.text));
+        show("last", `${n}: ok ${r.text}`);
+      },
+      (e) => {
+        show("last", `${n}: error ${e.code}`);
+      }
+    );
+  });
+</script>
+</body>
+</html>

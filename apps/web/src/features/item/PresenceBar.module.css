@@ -1,0 +1,64 @@
+.bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+}
+
+.liveDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #10b981;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);
+  flex-shrink: 0;
+}
+
+.stack {
+  display: inline-flex;
+  align-items: center;
+}
+
+.avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--bui-color-background-primary-subtle);
+  margin-left: -6px;
+  user-select: none;
+  cursor: default;
+}
+
+.avatar:first-child {
+  margin-left: 0;
+}
+
+.editing {
+  box-shadow: 0 0 0 2px #f59e0b;
+}
+
+.self {
+  opacity: 0.85;
+}
+
+.overflow {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--bui-color-background-primary-medium);
+  color: var(--bui-color-text-primary);
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--bui-color-background-primary-subtle);
+  margin-left: -6px;
+}

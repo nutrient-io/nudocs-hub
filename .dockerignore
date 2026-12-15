@@ -1,0 +1,20 @@
+# Only sources and manifests reach the build context; the Dockerfile copies what it needs.
+**/node_modules
+**/dist
+**/.cache
+**/test-results
+**/test-reports
+**/playwright-report
+**/.DS_Store
+**/*.log
+.git
+.task-tmp
+.data
+spikes
+docs
+tasks
+.env
+.env.*
+fly.toml
+Dockerfile
+.dockerignore

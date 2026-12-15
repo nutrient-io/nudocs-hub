@@ -1,0 +1,78 @@
+/* The Page access tab (Milestone 6, "Screens"). */
+.pageAccess {
+  display: grid;
+  gap: var(--bui-spacing-lg);
+}
+
+.muted {
+  margin: 0;
+  color: var(--bui-color-text-secondary);
+  font: var(--bui-typography-body-sm-regular-font);
+}
+
+.empty {
+  margin: 0;
+  font: var(--bui-typography-body-md-regular-font);
+}
+
+.lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--bui-color-border-subtle);
+  border-radius: 12px;
+  background: var(--bui-color-background-primary-subtle);
+}
+
+.line {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--bui-spacing-xl);
+  padding: var(--bui-spacing-md) var(--bui-spacing-xl);
+  border-top: 1px solid var(--bui-color-border-subtle);
+}
+
+.line:first-child {
+  border-top: none;
+}
+
+.lineText {
+  display: grid;
+  gap: var(--bui-spacing-xs);
+  min-width: 0;
+}
+
+.lineHead {
+  display: flex;
+  align-items: center;
+  gap: var(--bui-spacing-sm);
+  flex-wrap: wrap;
+}
+
+.label {
+  font: var(--bui-typography-body-sm-semibold-font);
+  color: var(--bui-color-text-primary);
+}
+
+.name {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bui-color-background-secondary-subtle);
+  color: var(--bui-color-text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.sentence {
+  margin: 0;
+  font: var(--bui-typography-body-sm-regular-font);
+}
+
+.actions {
+  display: flex;
+  gap: var(--bui-spacing-sm);
+  flex-shrink: 0;
+}

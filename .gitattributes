@@ -1,0 +1,6 @@
+LICENSE text eol=lf
+NOTICE text eol=lf
+# drizzle-kit writes a full copy of the schema for every migration (about 5,500 lines each).
+# Marked generated so GitHub collapses them in pull request diffs and leaves them out of the
+# language statistics. The migrations' SQL and meta/_journal.json stay reviewable as usual.
+packages/core/drizzle/meta/*_snapshot.json linguist-generated=true

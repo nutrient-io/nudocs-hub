@@ -1,0 +1,36 @@
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bui-spacing-md);
+  padding: var(--bui-spacing-2-xl) var(--bui-spacing-2-xl) 0;
+}
+
+.close {
+  flex: none;
+}
+
+.title {
+  color: var(--bui-color-text-primary);
+  font: var(--bui-typography-heading-h-5-medium-font, inherit);
+  font-size: 1.125rem;
+}
+
+.body {
+  display: grid;
+  gap: var(--bui-spacing-xl);
+  padding: var(--bui-spacing-lg) var(--bui-spacing-2-xl) var(--bui-spacing-2-xl);
+  color: var(--bui-color-text-primary);
+  font: var(--bui-typography-body-md-regular-font);
+}
+
+.body p {
+  margin: 0;
+}
+
+.footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--bui-spacing-md);
+  margin-top: var(--bui-spacing-sm);
+}

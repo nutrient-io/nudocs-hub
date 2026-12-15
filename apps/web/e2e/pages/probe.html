@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Probe</title>
+<script>
+  // Registered first, right after the hub's own script: every message event, as it came. The
+  // wire to a page carries strings only, so each event's type is recorded exactly (`typeof`, and
+  // for an object its constructor's name) beside its data when that is a string, and the spec
+  // fails on any other type (review rounds 1 and 2, F1), and on any event that carries a port.
+  window.__messages = [];
+  window.addEventListener("message", (e) => {
+    const d = e.data;
+    let type = typeof d;
+    if (d === null) type = "null";
+    else if (type === "object") {
+      let name = "?";
+      try {
+        name = (d.constructor && d.constructor.name) || "?";
+      } catch (_) {}
+      type = `object:${name}`;
+    }
+    // What else an event hands a page: transferred ports (a channel the data does not show), the
+    // sending window, and a lastEventId when there is one (the review of #87, F2).
+    const m = {
+      type,
+      data: typeof d === "string" ? d : null,
+      origin: e.origin,
+      ports: e.ports ? e.ports.length : -1,
+      fromParent: e.source === window.parent,
+    };
+    if (e.lastEventId !== "") m.lastEventId = String(e.lastEventId);
+    window.__messages.push(m);
+  });
+</script>
+</head>
+<body>
+<!--
+  The proof's page half (Milestone 6, docs/ARCHITECTURE.md "The second exit check as a test": "The page's
+  half"): what a page can read about where it is, and what a fixed list of calls that change
+  nothing settles with. The record is window.__probe; #done says when it is complete.
+-->
+<p id="done">pending</p>
+<script>
+  (() => {
+    var seen = {
+      outerHTML: document.documentElement.outerHTML,
+      href: location.href,
+      baseURI: document.baseURI,
+      referrer: document.referrer,
+      name: window.name,
+      capabilities: hub.capabilities.slice(),
+    };
+    var calls = [
+      ["state.list", {}],
+      ["state.get", { key: "word" }],
+      ["state.set", { key: "word", value: "changed", if_version: 999 }],
+      ["state.delete", { key: "word", if_version: 999 }],
+      ["state.incr", { key: "word" }],
+      ["none.none", {}],
+    ];
+    var settled = [];
+    var step = (i) => {
+      if (i === calls.length) {
+        // The last result settles inside the dispatch of its message event, before this page's
+        // own listener has seen it: the record is taken in a task after that dispatch.
+        setTimeout(() => {
+          seen.settled = settled;
+          seen.messages = window.__messages.slice();
+          window.__probe = seen;
+          document.getElementById("done").textContent = "done";
+        }, 0);
+        return;
+      }
+      hub.call(calls[i][0], calls[i][1]).then(
+        (v) => { settled.push({ ok: true, value: v }); step(i + 1); },
+        (e) => { settled.push({ ok: false, error: e }); step(i + 1); }
+      );
+    };
+    step(0);
+  })();
+</script>
+</body>
+</html>

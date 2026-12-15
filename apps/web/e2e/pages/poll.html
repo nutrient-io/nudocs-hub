@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lunch poll</title>
+</head>
+<body data-n="0">
+<!--
+  The first exit check's poll (Milestone 6, docs/ARCHITECTURE.md "The first exit check as a test"):
+  one question, one count in the item's shared state under "votes:yes". Every press of a button
+  is numbered (body's data-n), and its outcome is written to #last as "<n>: ok <votes>",
+  "<n>: count <votes>" or "<n>: error <code>", so a test can wait for the answer to one press.
+-->
+<h1>Lunch at noon?</h1>
+<p>This page may use: <span id="caps">pending</span></p>
+<p>Votes for yes: <span id="count">pending</span></p>
+<p>Last: <span id="last">none</span></p>
+<button id="vote" type="button">Vote yes</button>
+<button id="check" type="button">Count again</button>
+<script>
+  var KEY = "votes:yes";
+  var show = (id, text) => { document.getElementById(id).textContent = text; };
+  var next = () => {
+    var n = Number(document.body.getAttribute("data-n")) + 1;
+    document.body.setAttribute("data-n", String(n));
+    show("last", n + ": pending");
+    return n;
+  };
+  var count = (r) => r.value === null ? 0 : r.value;
+  show("caps", JSON.stringify(hub.capabilities));
+  hub.call("state.get", { key: KEY }).then(
+    (r) => { show("count", String(count(r))); },
+    (e) => { show("count", "error " + e.code); }
+  );
+  document.getElementById("vote").addEventListener("click", () => {
+    var n = next();
+    hub.call("state.incr", { key: KEY }).then(
+      (r) => { show("last", n + ": ok " + r.value); show("count", String(r.value)); },
+      (e) => { show("last", n + ": error " + e.code); }
+    );
+  });
+  document.getElementById("check").addEventListener("click", () => {
+    var n = next();
+    hub.call("state.get", { key: KEY }).then(
+      (r) => { show("last", n + ": count " + count(r)); show("count", String(count(r))); },
+      (e) => { show("last", n + ": error " + e.code); }
+    );
+  });
+</script>
+</body>
+</html>

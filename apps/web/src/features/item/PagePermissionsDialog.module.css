@@ -1,0 +1,59 @@
+.sections {
+  display: grid;
+  gap: var(--bui-spacing-xl);
+}
+
+.section {
+  display: grid;
+  gap: var(--bui-spacing-md);
+}
+
+.sectionDivider {
+  padding-top: var(--bui-spacing-lg);
+  border-top: 1px solid var(--bui-color-border-subtle);
+}
+
+.sectionTitle {
+  margin: 0;
+  font: var(--bui-typography-label-sm-semibold-font);
+  color: var(--bui-color-text-secondary);
+}
+
+.modeCard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bui-spacing-md);
+  padding: 12px 14px;
+  border: 1px solid var(--bui-color-border-subtle);
+  border-radius: 10px;
+  background: var(--bui-color-background-secondary-subtle);
+}
+
+.modeText {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 240px;
+  font: var(--bui-typography-body-sm-medium-font);
+  color: var(--bui-color-text-primary);
+}
+
+.modeAction {
+  flex: 0 0 auto;
+}
+
+.muted {
+  margin: 0;
+  color: var(--bui-color-text-secondary);
+  font: var(--bui-typography-body-xs-regular-font);
+}
+
+.footerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bui-spacing-md);
+  width: 100%;
+}

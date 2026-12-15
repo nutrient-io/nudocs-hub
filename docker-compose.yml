@@ -1,0 +1,124 @@
+# Local development and test services only. Passwords and keys here are dummies for containers
+# bound to 127.0.0.1; real credentials never live in this file.
+name: artifact-hub
+services:
+  postgres:
+    image: postgres:16
+    container_name: artifact-hub-postgres
+    environment:
+      POSTGRES_USER: artifact_hub
+      POSTGRES_PASSWORD: artifact_hub
+      POSTGRES_DB: artifact_hub
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - artifact-hub-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # -h forces TCP, so the check fails during the image's socket-only init phase.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U artifact_hub -d artifact_hub"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  # PgBouncer in transaction mode in front of the test Postgres, as Fly Managed Postgres' pooler
+  # was found to behave (docs/DEPLOY.md, "Database connection (PgBouncer)"). Only the tests in
+  # packages/core/test/pgbouncer.test.ts connect through it. Two server connections per
+  # database, as observed on Fly, and no prepared-statement tracking (max_prepared_statements
+  # = 0), the strictest case postgres.js supports (it then needs `prepare: false`).
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.26.1-p0
+    container_name: artifact-hub-pgbouncer
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_HOST: artifact-hub-postgres
+      DB_USER: artifact_hub
+      DB_PASSWORD: artifact_hub
+      AUTH_TYPE: scram-sha-256
+      POOL_MODE: transaction
+      DEFAULT_POOL_SIZE: "2"
+      MAX_PREPARED_STATEMENTS: "0"
+    ports:
+      - "127.0.0.1:54330:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  # S3-compatible object store for the S3BlobStore tests and local runs (SeaweedFS; MinIO no
+  # longer publishes community images). It checks request signatures against the identity in
+  # the config below, so a wrong secret is refused as it would be by Tigris.
+  objectstore:
+    image: chrislusf/seaweedfs:4.05
+    container_name: artifact-hub-objectstore
+    # -master.volumeSizeLimitMB=64: SeaweedFS reserves disk for every volume file when it creates
+    # it, 1 GiB each at the default limit of 30000 MB, and it creates seven per bucket on the
+    # first write. That is 7 GiB for the test bucket alone, which filled a CI runner's disk
+    # (2026-11-22). At 64 MB the seven take 448 MiB (measured). Larger objects still work: they
+    # are stored in chunks, and more volumes are added as these fill.
+    command:
+      - server
+      - -dir=/data
+      - -s3
+      - -s3.config=/etc/seaweedfs/s3.json
+      - -volume.max=0
+      - -master.volumeSizeLimitMB=64
+    configs:
+      - source: objectstore-s3-identities
+        target: /etc/seaweedfs/s3.json
+    ports:
+      - "127.0.0.1:54333:8333"
+    volumes:
+      - artifact-hub-objectdata:/data
+    healthcheck:
+      # Healthy means the S3 API answers signed requests AND the test bucket exists: the check
+      # creates the bucket when it is missing, as the admin identity (a PUT on an existing bucket
+      # is refused harmlessly), and then requires a HEAD of it signed by the test identity, which
+      # may only use that one bucket (like a Tigris key). Without the scoping SeaweedFS would
+      # create any bucket a PUT names, which Tigris and S3 never do. The test identity may also
+      # read `artifact-hub-missing`, which is never created: the tests use it to show that a
+      # missing bucket is an error, not a missing object.
+      test:
+        - CMD-SHELL
+        - >-
+          curl -s -o /dev/null --aws-sigv4 aws:amz:us-east-1:s3 --user artifact_hub_admin:artifact_hub_admin_secret
+          -X PUT http://127.0.0.1:8333/artifact-hub-test;
+          curl -sf -o /dev/null --aws-sigv4 aws:amz:us-east-1:s3 --user artifact_hub_test:artifact_hub_test_secret
+          -I http://127.0.0.1:8333/artifact-hub-test
+      interval: 1s
+      timeout: 3s
+      retries: 90
+      start_period: 2s
+
+configs:
+  objectstore-s3-identities:
+    content: |
+      {
+        "identities": [
+          {
+            "name": "artifact_hub_admin",
+            "credentials": [{ "accessKey": "artifact_hub_admin", "secretKey": "artifact_hub_admin_secret" }],
+            "actions": ["Admin"]
+          },
+          {
+            "name": "artifact_hub_test",
+            "credentials": [{ "accessKey": "artifact_hub_test", "secretKey": "artifact_hub_test_secret" }],
+            "actions": [
+              "Read:artifact-hub-test",
+              "Write:artifact-hub-test",
+              "List:artifact-hub-test",
+              "Tagging:artifact-hub-test",
+              "Read:artifact-hub-missing",
+              "List:artifact-hub-missing"
+            ]
+          }
+        ]
+      }
+
+volumes:
+  artifact-hub-pgdata:
+    name: artifact-hub-pgdata
+  artifact-hub-objectdata:
+    name: artifact-hub-objectdata

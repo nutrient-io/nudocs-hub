@@ -1,0 +1,123 @@
+# Contributing to NuDocs Hub
+
+Thank you for your interest in contributing to **NuDocs Hub (`nudocs-hub`)**! This guide covers local development setup, repository layout, building the Go CLI from source, and the verification checks required before opening a pull request.
+
+---
+
+## Prerequisites
+
+- **Node.js `22.16.0`** (see `.nvmrc`)
+- **pnpm `10.x`** (`corepack enable` picks up the pinned `packageManager` version)
+- **Go `1.26.2+`** (for `packages/cli`)
+- **Docker / Docker Compose** (for local PostgreSQL 16, PgBouncer, and SeaweedFS object storage)
+
+---
+
+## Local Development & Verification
+
+The workspace, browser tests and Docker build run without the Nutrient Web SDK, a Nutrient account or an API key.
+
+Start the local backing services and run the full verification suite.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm lint
+pnpm typecheck
+pnpm hygiene:check
+pnpm roadmap:check
+pnpm build:web   # OSS runtime without Nutrient Web SDK assets
+pnpm db:up                                  # Postgres 16, PgBouncer, and SeaweedFS from docker-compose.yml
+(cd packages/cli && go test ./...)
+pnpm test
+pnpm test:e2e
+```
+
+### Building Docker Images from Source
+
+By default, `docker-compose.local.yml` and `docker-compose.selfhost.yml` pull prebuilt GHCR release images. To build the Hub container from your local working tree instead, layer `docker-compose.build.yml`:
+
+```sh
+docker compose -f docker-compose.local.yml -f docker-compose.build.yml up --build
+```
+
+### Running Database Migrations Manually
+
+In local development:
+
+```sh
+pnpm --filter @artifact-hub/core db:migrate
+```
+
+Inside the production Docker image (which intentionally omits `pnpm`):
+
+```sh
+node --import tsx /app/packages/core/src/cli/migrate.ts
+```
+
+### Sandbox Isolation Negative-Control Suite
+
+To verify HTML sandbox isolation protections across Chromium, Firefox, and WebKit (including fault-injected negative controls):
+
+```sh
+pnpm --filter @artifact-hub/sandbox test:controls
+```
+
+---
+
+## Building the Go CLI from Source
+
+To build and install `nudocs-hub` (and its short alias `nhub`) directly from a local checkout:
+
+```sh
+(cd packages/cli && mkdir -p "$HOME/.local/bin" && \
+  for t in "$HOME/.local/bin/nudocs-hub" "$HOME/.local/bin/nhub"; do \
+    [ ! -d "$t" ] || { echo "Error: $t already exists as a directory" >&2; exit 1; }; \
+  done && \
+  go build -o "$HOME/.local/bin/nudocs-hub" . && \
+  ln -sf "$HOME/.local/bin/nudocs-hub" "$HOME/.local/bin/nhub") && \
+  export PATH="$HOME/.local/bin:$PATH"
+```
+
+---
+
+## Repository Layout
+
+| Path | Description |
+|---|---|
+| `packages/core` | Domain & persistence: PostgreSQL Drizzle schema (`0000_init`), FS/S3 content-addressed blob store, RBAC, capability bridge, and append-only audit log |
+| `apps/hub` | HTTP API, Streamable HTTP MCP endpoint + OAuth 2.1 broker, `AUTH_MODE=oidc` / `cloudflare-access` / `dev`, Slack integration, and wildcard content-origin shim server |
+| `apps/web` | React 19 + React Aria (Apache-2.0) web application: Library, `Needs my review` inbox, Collections, viewers, inline comments, approvals, external guest links, and admin feature flags |
+| `packages/sandbox` | Hardened HTML sandbox: server-side static sanitizer, render-mode chooser, content-origin shim, client mount harness, and Playwright negative-control isolation suite |
+| `packages/cli` | Standalone Go CLI (`nudocs-hub` / `nhub`) |
+| `examples/` | Ready-to-publish starter HTML artifacts (interactive roadmap with `state` bridge, static RFC review, print-ready executive brief) |
+| `packaging/` | MCP client guide and manifest template (`packaging/mcp-registry/server.template.json`) |
+| `skills/artifact-hub` | Canonical agent skill for MCP and CLI workflows |
+| `docs/` | [SELF-HOSTING.md](docs/SELF-HOSTING.md), [NUTRIENT-DWS.md](docs/NUTRIENT-DWS.md), [ARCHITECTURE.md](docs/ARCHITECTURE.md), [SECURITY-SIGNOFF.md](docs/SECURITY-SIGNOFF.md), and roadmap graph source (`docs/roadmap.json`) |
+
+---
+
+## Roadmap Graph Convention
+
+[`docs/roadmap.json`](docs/roadmap.json) is the single source of truth for the interactive roadmap graph in [`docs/ROADMAP-GRAPH.html`](docs/ROADMAP-GRAPH.html). Never edit `docs/ROADMAP-GRAPH.html` by hand; after editing `docs/roadmap.json`, run:
+
+```sh
+pnpm roadmap:build && pnpm roadmap:check
+```
+
+---
+
+## Community & Code of Conduct
+
+Participation in this project is governed by our [Code of Conduct](CODE_OF_CONDUCT.md). Use [GitHub Issues](https://github.com/nutrient-io/nudocs-hub/issues) for self-hosting questions and roadmap suggestions.
+
+---
+
+## Security Issues
+
+Please do **not** open public GitHub issues for security vulnerabilities. Follow our responsible disclosure process in **[SECURITY.md](SECURITY.md)**.
+
+## Container release verification
+
+The application release builds one OCI archive for Linux AMD64 and ARM64. The workflow checks the two manifests, attestations, revision, notices and absence of Viewer assets before attaching the archive and its SHA-256 to the release. From a checkout at the release tag, run `python3 scripts/verify-oss-archive.py nudocs-hub.oci.tar "$(git rev-parse HEAD)"` to verify the image index.
+
+Private release workflows stop at the verified archive. Registry publication requires a public repository and the Actions variable `PUBLISH_GHCR=true`. The workflow compares the registry digest with the inspected index and checks each architecture by digest before promoting the OSS aliases.

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Linear Board</title>
+</head>
+<body data-n="0">
+  <h1>Linear Board</h1>
+  <div id="caps">pending</div>
+  <div id="teams">pending</div>
+  <div id="issues">pending</div>
+  <div id="issue">pending</div>
+  <div id="action">idle</div>
+
+  <button id="btn-teams" type="button">Load teams</button>
+  <button id="btn-issues" type="button">Load issues</button>
+  <button id="btn-issue" type="button">Load issue</button>
+  <button id="btn-disallowed" type="button">Load disallowed</button>
+
+  <script>
+    (async () => {
+      const capsEl = document.getElementById("caps");
+      const teamsEl = document.getElementById("teams");
+      const issuesEl = document.getElementById("issues");
+      const issueEl = document.getElementById("issue");
+      const actionEl = document.getElementById("action");
+
+      function bump(text) {
+        actionEl.textContent = text;
+        const cur = Number(document.body.getAttribute("data-n") || "0");
+        document.body.setAttribute("data-n", String(cur + 1));
+      }
+
+      async function safeCall(method, params) {
+        try {
+          const res = await window.hub.call(method, params);
+          return { ok: true, result: res };
+        } catch (err) {
+          return { ok: false, code: err?.code ? err.code : String(err) };
+        }
+      }
+
+      capsEl.textContent = JSON.stringify(window.hub ? window.hub.capabilities : []);
+
+      const teams = await safeCall("linear.teams", { limit: 10 });
+      teamsEl.textContent = JSON.stringify(teams);
+
+      const issues = await safeCall("linear.issues", { team: "ENG", limit: 10 });
+      issuesEl.textContent = JSON.stringify(issues);
+
+      const issue = await safeCall("linear.issue", { identifier: "ENG-101" });
+      issueEl.textContent = JSON.stringify(issue);
+
+      document.getElementById("btn-teams").addEventListener("click", async () => {
+        const res = await safeCall("linear.teams", { limit: 10 });
+        teamsEl.textContent = JSON.stringify(res);
+        bump(JSON.stringify(res));
+      });
+
+      document.getElementById("btn-issues").addEventListener("click", async () => {
+        const res = await safeCall("linear.issues", { query: "connector", limit: 10 });
+        issuesEl.textContent = JSON.stringify(res);
+        bump(JSON.stringify(res));
+      });
+
+      document.getElementById("btn-issue").addEventListener("click", async () => {
+        const res = await safeCall("linear.issue", { identifier: "ENG-101" });
+        issueEl.textContent = JSON.stringify(res);
+        bump(JSON.stringify(res));
+      });
+
+      document.getElementById("btn-disallowed").addEventListener("click", async () => {
+        const res = await safeCall("linear.issue", { identifier: "SEC-7" });
+        bump(JSON.stringify(res));
+      });
+    })();
+  </script>
+</body>
+</html>

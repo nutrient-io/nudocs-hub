@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Viewer capability check</title>
+</head>
+<body data-n="0">
+<!--
+  M6b E2E fixture: declares the `viewer` capability, shows `window.hub.capabilities`, and calls
+  `window.hub.call("viewer.get", {})` on demand. Each press increments `body[data-n]` and writes
+  `<n>: <json>` to `#last` with the exact `{ ok: true, result }` or `{ ok: false, error }` envelope.
+-->
+<h1>Viewer capability check</h1>
+<p>Capabilities: <span id="caps">pending</span></p>
+<p>Last: <span id="last">none</span></p>
+<button id="read-viewer" type="button">Read viewer</button>
+<script>
+  const show = (id, text) => { document.getElementById(id).textContent = text; };
+  show("caps", JSON.stringify(window.hub.capabilities));
+  document.getElementById("read-viewer").addEventListener("click", () => {
+    const n = Number(document.body.getAttribute("data-n")) + 1;
+    document.body.setAttribute("data-n", String(n));
+    show("last", `${n}: pending`);
+    window.hub.call("viewer.get", {}).then(
+      (result) => { show("last", `${n}: ${JSON.stringify({ ok: true, result })}`); },
+      (error) => { show("last", `${n}: ${JSON.stringify({ ok: false, error })}`); }
+    );
+  });
+</script>
+</body>
+</html>

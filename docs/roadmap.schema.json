@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NuDocs Hub Living Roadmap",
+  "type": "object",
+  "required": ["title", "subtitle", "release", "updatedAt", "repoSource", "renderedArtifact", "liveArtifact", "phases", "nodes", "edges"],
+  "properties": {
+    "title": { "type": "string" },
+    "subtitle": { "type": "string" },
+    "release": { "type": "string" },
+    "updatedAt": { "type": "string" },
+    "repoSource": { "type": "string" },
+    "renderedArtifact": { "type": "string" },
+    "liveArtifact": {
+      "type": "object",
+      "required": ["id", "url"],
+      "properties": {
+        "id": { "type": "string" },
+        "url": { "type": "string", "format": "uri" }
+      }
+    },
+    "phases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "color", "soft", "sub"],
+        "properties": {
+          "id": { "type": "string" },
+          "label": { "type": "string" },
+          "shortLabel": { "type": "string" },
+          "color": { "type": "string" },
+          "soft": { "type": "string" },
+          "sub": { "type": "string" }
+        }
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "phase", "status", "code", "title", "sub", "migrations", "packages", "summary", "deliverables", "invariant"],
+        "properties": {
+          "id": { "type": "string" },
+          "phase": { "type": "string" },
+          "status": { "enum": ["live", "in_progress", "proposed", "planned", "upstream", "gated"] },
+          "code": { "type": "string" },
+          "title": { "type": "string" },
+          "sub": { "type": "string" },
+          "owner": { "type": "string" },
+          "pr": { "type": "string" },
+          "shippedIn": { "type": "string" },
+          "migrations": { "type": "string" },
+          "packages": { "type": "array", "items": { "type": "string" } },
+          "summary": { "type": "string" },
+          "deliverables": { "type": "array", "items": { "type": "string" } },
+          "invariant": { "type": "string" }
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["from", "to"],
+        "properties": {
+          "from": { "type": "string" },
+          "to": { "type": "string" },
+          "dashed": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

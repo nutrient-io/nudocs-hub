@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "ai.nudocs/hub",
+  "title": "NuDocs Hub",
+  "description": "Publish and review AI-generated HTML and documents with comments and version approvals.",
+  "version": "0.1.0",
+  "repository": {
+    "url": "https://github.com/nutrient-io/nudocs-hub",
+    "source": "github"
+  },
+  "websiteUrl": "https://hub.nudocs.ai",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://hub.yourdomain.com/mcp"
+    }
+  ]
+}

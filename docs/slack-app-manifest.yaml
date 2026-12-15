@@ -1,0 +1,39 @@
+# Slack app manifest for NuDocs Hub (install steps in docs/SLACK.md).
+# Nothing here is a secret.
+# BEFORE creating the app in Slack, replace BOTH `hub.example.com` placeholders below
+# (`features.unfurl_domains` and `settings.event_subscriptions.request_url`) with your
+# deployment's APP_ORIGIN host.
+display_information:
+  name: NuDocs Hub
+  description: Unfurls NuDocs Hub links for people who can open them, and threads comments.
+  background_color: "#1a1a2e"
+features:
+  bot_user:
+    display_name: NuDocs Hub
+    always_online: false
+  unfurl_domains:
+    - hub.example.com # Replace with your APP_ORIGIN host (e.g. hub.yourdomain.com)
+oauth_config:
+  scopes:
+    bot:
+      - links:read
+      - links:write
+      - chat:write
+      - channels:read
+      - channels:history
+      - groups:read
+      - groups:history
+      - im:read
+      - mpim:read
+      - users:read
+      - users:read.email
+settings:
+  event_subscriptions:
+    request_url: https://hub.example.com/slack/events # Replace with <APP_ORIGIN>/slack/events
+    bot_events:
+      - link_shared
+      - message.channels
+      - message.groups
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false

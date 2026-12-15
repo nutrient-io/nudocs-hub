@@ -1,0 +1,88 @@
+# Zero-config local evaluation stack for NuDocs Hub (`nudocs-hub`).
+#
+# Quick start (pulls prebuilt Apache-2.0 image; no domain, DNS, or OIDC setup required):
+#   docker compose -f docker-compose.local.yml up
+#   # Open http://hub.localhost:8080 and sign in with any @example.com address (e.g. dev@example.com)
+#   # Side-by-side with docker-compose.selfhost.yml? Set LOCAL_HUB_PORT=8081.
+#
+# Optional server-side conversions require DWS_API_KEY and DWS_RENDITIONS=1.
+# See docs/NUTRIENT-DWS.md before sending files to Nutrient.
+#
+# Building from local source instead of pulling a prebuilt image:
+#   docker compose -f docker-compose.local.yml -f docker-compose.build.yml up --build
+#
+# Security:
+#   - Uses dedicated Compose project name `nudocs-hub-local` so it never collides with production stacks.
+#   - Binds strictly to 127.0.0.1:${LOCAL_HUB_PORT:-8080} (loopback only, never exposed to LAN/internet).
+#   - Uses AUTH_MODE=dev with NODE_ENV=development (production refuses AUTH_MODE=dev at boot).
+#   - Preserves cross-site HTML sandbox isolation via RFC 6761 *.localhost origins:
+#     http://hub.localhost:${LOCAL_HUB_PORT:-8080} vs http://{label}.hubcontent.localhost:${LOCAL_HUB_PORT:-8080}.
+#   - For production deployments, use docker-compose.selfhost.yml with OIDC/GitHub auth and TLS.
+
+name: nudocs-hub-local
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: nudocs_hub
+      POSTGRES_PASSWORD: local_dev_password
+      POSTGRES_DB: nudocs_hub
+    volumes:
+      - local_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nudocs_hub -d nudocs_hub"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  hub:
+    # Pulls the pinned Apache-2.0 release image by default (zero local compile).
+    # Layer `-f docker-compose.build.yml` to build the OSS app from source.
+    image: ${NUDOCS_HUB_IMAGE:-ghcr.io/nutrient-io/nudocs-hub:0.1.0-oss}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      # Loopback-only binding: never expose AUTH_MODE=dev on 0.0.0.0 or a public interface.
+      - "127.0.0.1:${LOCAL_HUB_PORT:-8080}:8080"
+    volumes:
+      - local_hub_blobs:/var/lib/nudocs-hub/blobs
+    environment:
+      NODE_ENV: development
+      HOST: "0.0.0.0"
+      PORT: "8080"
+      MIGRATE_ON_START: "1"
+
+      DATABASE_URL: postgres://nudocs_hub:local_dev_password@postgres:5432/nudocs_hub
+      BLOB_DRIVER: fs
+      BLOB_ROOT: /var/lib/nudocs-hub/blobs
+      BLOB_VOLUME_ROOT: /var/lib/nudocs-hub/blobs
+
+      # Separate-site RFC 6761 *.localhost origins (zero /etc/hosts or DNS setup needed).
+      APP_ORIGIN: http://hub.localhost:${LOCAL_HUB_PORT:-8080}
+      CONTENT_ORIGIN_TEMPLATE: http://{label}.hubcontent.localhost:${LOCAL_HUB_PORT:-8080}
+
+      # Local evaluation auth (sign in with any @example.com or @local.dev email).
+      AUTH_MODE: dev
+      ALLOWED_EMAIL_DOMAINS: example.com,local.dev
+      ORG_NAME: Local Evaluation
+      BRAND_NAME: ${BRAND_NAME:-NuDocs Hub}
+      FEATURE_GUEST_ATTRIBUTION: ${FEATURE_GUEST_ATTRIBUTION:-1}
+      FEATURE_AGENT_TOKENS: "1"
+
+      # A key inherited from the shell must not enable background conversions in the demo.
+      DWS_API_KEY: ${DWS_API_KEY:-}
+      DWS_DOCUMENT_ENGINE_ORIGINS: ${DWS_DOCUMENT_ENGINE_ORIGINS:-}
+      DWS_RENDITIONS: ${DWS_RENDITIONS:-0}
+      DWS_RENDITIONS_DATA_CLASSES: ${DWS_RENDITIONS_DATA_CLASSES:-working}
+      DWS_OFFICE_DATA_CLASSES: ${DWS_OFFICE_DATA_CLASSES:-working}
+    healthcheck:
+      test: ["CMD-SHELL", "node -e 'fetch(\"http://127.0.0.1:8080/healthz\").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  local_postgres_data:
+  local_hub_blobs:

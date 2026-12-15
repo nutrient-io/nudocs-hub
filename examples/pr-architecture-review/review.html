@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RFC-042: Multi-Region Read Replicas</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #ffffff;
+      --surface: #f7f7f8;
+      --border: #e5e7eb;
+      --ink: #111827;
+      --muted: #4b5563;
+      --ok-bg: #ecfdf5;
+      --ok-fg: #047857;
+      --warn-bg: #fffbeb;
+      --warn-fg: #b45309;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111113;
+        --surface: #1a1b20;
+        --border: #2a2c35;
+        --ink: #f7f7f9;
+        --muted: #a1a4b2;
+        --ok-bg: #064e3b;
+        --ok-fg: #a7f3d0;
+        --warn-bg: #451a03;
+        --warn-fg: #fde68a;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 20px 56px;
+      background: var(--bg);
+      color: var(--ink);
+      font: 14px/1.6 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    main { max-width: 780px; margin: 0 auto; }
+    header { padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
+    .eyebrow { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    h1 { font-size: 24px; margin: 6px 0 8px; letter-spacing: -0.02em; }
+    h2 { font-size: 16px; margin: 28px 0 10px; }
+    p { margin: 0 0 12px; }
+    .toc { display: flex; flex-wrap: wrap; gap: 12px; font-size: 13px; margin-top: 12px; }
+    .toc a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 16px 0; }
+    .stat { padding: 12px 14px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); }
+    .stat-label { font-size: 12px; color: var(--muted); }
+    .stat-value { font-size: 16px; font-weight: 600; margin-top: 2px; }
+    table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13px; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; background: var(--surface); padding: 1px 5px; border-radius: 4px; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .pill-ok { background: var(--ok-bg); color: var(--ok-fg); }
+    .pill-warn { background: var(--warn-bg); color: var(--warn-fg); }
+    ul { margin: 0 0 12px; padding-left: 20px; }
+    li { margin-bottom: 6px; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="eyebrow">Architecture Review · Static-Safe Confidential Artifact</div>
+      <h1>RFC-042: Regional Read Replicas for Artifact Metadata</h1>
+      <p>Zero-JavaScript review packet. Highlight any sentence or section below to pin an inline comment — the authoring agent will wake via <code>wait</code> and publish the next revision under this link.</p>
+      <nav class="toc" aria-label="Sections">
+        <a href="#summary">Summary</a>
+        <a href="#impact">Component Impact</a>
+        <a href="#security">Security &amp; Invariants</a>
+        <a href="#rollout">Rollout Plan</a>
+      </nav>
+    </header>
+
+    <section id="summary">
+      <h2>1. Summary</h2>
+      <p>Move read-only Library, Dashboard, and audit export queries to regional PostgreSQL read replicas while keeping all permission mutations, single-use OAuth code redemption, and version writes strictly pinned to the primary writer.</p>
+      <div class="grid">
+        <div class="stat">
+          <div class="stat-label">Target p95 Read Latency</div>
+          <div class="stat-value">&lt; 45 ms (EU &amp; US)</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Primary Write Safety</div>
+          <div class="stat-value">100% Primary-Pinned</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Blast Radius</div>
+          <div class="stat-value">Reversible via Env Flag</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="impact">
+      <h2>2. Component Impact Matrix</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Surface</th>
+            <th>Routing</th>
+            <th>Consistency Rule</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>GET /api/items</code> &amp; <code>/api/dashboard</code></td>
+            <td>Regional replica</td>
+            <td>Bounded lag (&lt; 250 ms); auto-fallback to primary if lag exceeds threshold</td>
+            <td><span class="pill pill-ok">Safe</span></td>
+          </tr>
+          <tr>
+            <td><code>POST /oauth/token</code> &amp; <code>/api/device/poll</code></td>
+            <td>Primary only</td>
+            <td>Atomic single-use code consumption requires strict serializability on writer</td>
+            <td><span class="pill pill-ok">Pinned</span></td>
+          </tr>
+          <tr>
+            <td>Permission revocations &amp; capability approvals</td>
+            <td>Primary only</td>
+            <td>Immediate read-after-write visibility for revoked sessions and live bridge calls</td>
+            <td><span class="pill pill-warn">Verify Lag</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="security">
+      <h2>3. Security &amp; Tenant Isolation Invariants</h2>
+      <ul>
+        <li><strong>Revocation freshness:</strong> Access-control checks on <code>/render</code>, <code>/content</code>, and <code>/bridge</code> always read grants from the primary writer so revoked users lose access immediately.</li>
+        <li><strong>Append-only audit trail:</strong> Replicas carry read-only DB credentials; <code>audit_events</code> immutability triggers remain enforced on primary.</li>
+        <li><strong>Zero secret leakage:</strong> Replica connection strings never enter <code>Config</code>, logs, or <code>/api/config</code>.</li>
+      </ul>
+    </section>
+
+    <section id="rollout">
+      <h2>4. Rollout &amp; Sign-Off Checklist</h2>
+      <ul>
+        <li>Deploy behind <code>READ_REPLICA_DATABASE_URL</code> (omitted = primary-only default).</li>
+        <li>Run 48-hour shadow latency comparison in staging before enabling for Library queries.</li>
+        <li>Collect formal human owner sign-off on this version via the NuDocs Hub <strong>Approve</strong> workflow.</li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>

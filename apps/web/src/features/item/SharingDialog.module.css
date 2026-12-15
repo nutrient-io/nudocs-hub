@@ -1,0 +1,263 @@
+/* Two-tab Share modal (monochrome Baseline design system). */
+
+.tabHeader {
+  border-bottom: 1px solid var(--bui-color-border-subtle);
+}
+
+.tabPanel {
+  display: grid;
+  gap: var(--bui-spacing-lg);
+  padding-top: var(--bui-spacing-lg);
+}
+
+.addPerson {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--bui-spacing-md);
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.roleField {
+  flex: none;
+  width: 148px;
+}
+
+.roleSelect {
+  min-width: 132px;
+}
+
+.addButton {
+  flex: none;
+}
+
+.suggestions {
+  margin: calc(-1 * var(--bui-spacing-sm)) 0 0;
+  padding: var(--bui-spacing-xs);
+  list-style: none;
+  display: grid;
+  border: 1px solid var(--bui-color-border-medium);
+  border-radius: 8px;
+  background: var(--bui-color-background-primary-subtle);
+  box-shadow: var(--ah-shadow-sm);
+}
+
+.suggestion {
+  display: grid;
+  width: 100%;
+  padding: var(--bui-spacing-sm) var(--bui-spacing-md);
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--bui-color-text-primary);
+  font: var(--bui-typography-body-sm-medium-font);
+  text-align: start;
+  cursor: pointer;
+}
+
+.suggestion:hover:not(:disabled),
+.suggestion:focus-visible {
+  background: var(--bui-color-background-primary-medium);
+}
+
+.suggestion:focus-visible {
+  outline: 2px solid var(--bui-color-focused-default);
+  outline-offset: -2px;
+}
+
+.shareSection {
+  display: grid;
+  gap: var(--bui-spacing-sm);
+}
+
+.sectionDivider {
+  padding-top: var(--bui-spacing-lg);
+  border-top: 1px solid var(--bui-color-border-subtle);
+}
+
+.sectionTitle {
+  margin: 0;
+  font: var(--bui-typography-label-md-semibold-font);
+  color: var(--bui-color-text-primary);
+}
+
+.muted {
+  margin: 0;
+  color: var(--bui-color-text-secondary);
+  font: var(--bui-typography-body-sm-regular-font);
+}
+
+.grants {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+}
+
+.grant {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bui-spacing-md);
+  padding: var(--bui-spacing-sm) 0;
+  border-top: 1px solid var(--bui-color-border-subtle);
+}
+
+.grant:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.grantWho {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.grantName {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--bui-spacing-xs);
+  color: var(--bui-color-text-primary);
+  font: var(--bui-typography-body-sm-medium-font);
+  overflow-wrap: anywhere;
+}
+
+.grantEmail {
+  color: var(--bui-color-text-secondary);
+  font: var(--bui-typography-body-sm-regular-font);
+  overflow-wrap: anywhere;
+}
+
+.grantActions {
+  display: flex;
+  align-items: center;
+  gap: var(--bui-spacing-xs);
+  flex: none;
+}
+
+.ownerRole {
+  color: var(--bui-color-text-secondary);
+  font: var(--bui-typography-body-sm-medium-font);
+  text-transform: capitalize;
+  flex: none;
+}
+
+.linkBlock {
+  display: grid;
+  gap: var(--bui-spacing-sm);
+}
+
+.linkSwitch {
+  width: 100%;
+}
+
+.linkRoleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bui-spacing-md);
+  padding: var(--bui-spacing-sm) var(--bui-spacing-md);
+  border-radius: 8px;
+  background: var(--bui-color-background-primary-medium);
+}
+
+.linkRoleLabel {
+  color: var(--bui-color-text-secondary);
+  font: var(--bui-typography-body-sm-medium-font);
+}
+
+.customerNotice {
+  margin: 0;
+  padding-top: var(--bui-spacing-md);
+  border-top: 1px solid var(--bui-color-border-subtle);
+  color: var(--bui-color-text-helper);
+  font: var(--bui-typography-body-sm-regular-font);
+}
+
+/* External guests tab: 2-row form grid so email + watermark never truncate */
+.guestForm {
+  display: grid;
+  gap: var(--bui-spacing-md);
+}
+
+.guestFieldsRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--bui-spacing-md);
+}
+
+.guestControlsRow {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--bui-spacing-md);
+  flex-wrap: wrap;
+}
+
+.guestOptions {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--bui-spacing-lg);
+  flex-wrap: wrap;
+}
+
+.expiresField {
+  width: 132px;
+  flex: none;
+}
+
+.downloadToggle {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+}
+
+.createdGuest {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bui-spacing-sm);
+}
+
+.createdGuestActions {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.pageAccessStandalone {
+  display: grid;
+  gap: var(--bui-spacing-md);
+}
+
+.guestHint {
+  margin: 0;
+  color: var(--bui-color-text-secondary);
+  font: var(--bui-typography-body-xs-regular-font);
+  line-height: 1.45;
+}
+.footerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bui-spacing-md);
+  width: 100%;
+}
+
+@media (max-width: 560px) {
+  .addPerson {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .roleField {
+    width: auto;
+  }
+
+  .guestFieldsRow {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "name": "@artifact-hub/sandbox",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "HTML artifact sandbox: render-mode choice, static-mode sanitiser, content-origin shim and the browser client that mounts it.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./client": "./src/client.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:isolation": "playwright test",
+    "test:isolation:chromium": "playwright test --project=chromium",
+    "test:controls": "node --import tsx scripts/controls.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "parse5": "7.3.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "^22.20.5",
+    "esbuild": "0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.5"
+  }
+}

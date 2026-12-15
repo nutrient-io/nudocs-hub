@@ -1,0 +1,8 @@
+.root {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bui-color-background-secondary-subtle);
+  color: var(--bui-color-text-primary);
+  font: var(--bui-typography-body-md-regular-font);
+}

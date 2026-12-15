@@ -1,0 +1,80 @@
+/* Pure-white hairline editorial table (no outer card frame clutter). */
+.card {
+  overflow: visible;
+  background: transparent;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.th {
+  padding: 10px 12px 12px 0;
+  background: transparent;
+  border-bottom: 1px solid var(--bui-color-text-primary);
+  color: var(--bui-color-text-helper);
+  font-family: var(--ah-font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.row {
+  border-bottom: 1px solid var(--bui-color-border-subtle);
+  transition: background-color 0.1s ease;
+}
+
+.row:hover {
+  background: var(--bui-color-background-secondary-subtle);
+}
+
+.td {
+  padding: 15px 12px 15px 0;
+  color: var(--bui-color-text-primary);
+  font: var(--bui-typography-body-sm-regular-font);
+  vertical-align: middle;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--bui-color-text-secondary);
+}
+
+.rowLink {
+  color: var(--bui-color-text-primary);
+  font: var(--bui-typography-body-md-medium-font);
+  font-weight: 550;
+  text-decoration: none;
+  transition: color 0.12s ease;
+}
+
+.rowLink:hover {
+  color: var(--ah-accent-ink);
+  text-decoration: none;
+}
+
+.rowLink:focus-visible {
+  outline: 2px solid var(--bui-color-focused-default);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.actions {
+  display: flex;
+  gap: var(--bui-spacing-sm);
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}

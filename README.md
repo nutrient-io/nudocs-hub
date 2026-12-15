@@ -1,0 +1,113 @@
+# NuDocs Hub by Nutrient
+
+**Give an agent’s interactive HTML report a link your team can review.** A reviewer comments on the report in the browser. The agent reads the feedback, publishes a revision at the same URL and asks for approval. The reviewer signs off on that version.
+
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![CI](https://github.com/nutrient-io/nudocs-hub/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nutrient-io/nudocs-hub/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/nutrient-io/nudocs-hub)](https://github.com/nutrient-io/nudocs-hub/releases)
+
+**[Run locally](#quick-start)** · [Install the CLI](#install-the-cli) · [Try a review](#try-a-review) · [Self-host for a team](docs/SELF-HOSTING.md) · [Contribute](CONTRIBUTING.md)
+
+<p align="center">
+  <img src=".github/assets/nudocs-hub-demo.gif" alt="A reviewer comments on an interactive HTML model, an agent responds and the reviewer approves a version" width="100%" />
+</p>
+
+Open a read-only guest demo without signing in — [HTML report snapshot](https://hub.nudocs.ai/html/) · [multi-page PDF](https://hub.nudocs.ai/pdf/) · [Word proposal](https://hub.nudocs.ai/docx/).
+
+The Word demo shows a PDF preview generated with [Nutrient Document Web Services (DWS)](https://www.nutrient.io/api/?utm_source=nudocs_hub&utm_medium=readme&utm_campaign=oss_launch&utm_content=readme_word). DWS is optional. The HTML review loop and built-in read-only PDF preview work without a Nutrient account.
+
+## Quick start
+
+Use Docker Compose v2 in an empty directory. Keep the local stack on loopback. Its development login accepts any `@example.com` address. Cloud conversions are off by default in the local stack. These commands also clear an inherited DWS key for the demo.
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.0/docker-compose.local.yml
+DWS_API_KEY='' DWS_RENDITIONS=0 NUDOCS_HUB_IMAGE=ghcr.io/nutrient-io/nudocs-hub:0.1.0-oss docker compose -f docker-compose.local.yml up -d --wait
+```
+
+Open [hub.localhost:8080](http://hub.localhost:8080) in two separate browser profiles. Sign in as `author@example.com` in your default profile and `reviewer@example.com` in the other. Use a browser that resolves both `hub.localhost` and `*.hubcontent.localhost` to loopback.
+
+For a team deployment, follow the [self-hosting guide](docs/SELF-HOSTING.md) instead. It covers the two domains, wildcard TLS, OIDC or GitHub sign-in, backups and upgrades.
+
+## Install the CLI
+
+On macOS or Linux, install `nudocs-hub` and its short alias `nhub`. The installer from the `v0.1.0` app tag checks the binary against the [CLI release](https://github.com/nutrient-io/nudocs-hub/releases/tag/cli-v0.1.0) checksums. Windows users can download the executable there.
+
+```sh
+curl -q --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.0/packages/cli/install.sh | NUDOCS_HUB_VERSION=0.1.0 sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Sign in as the author. For a team Hub, substitute your own HTTPS origin and use your actual reviewer’s email below. On a headless machine, add `--device` to `nhub login`. Background update checks are opt-in through `HUB_RELEASE_URL`.
+
+```sh
+nhub login --url http://hub.localhost:8080
+nhub whoami
+```
+
+## Try a review
+
+### 1. Publish a sample launch model
+
+Keep the same shell open for all steps. Items start private. The grant below gives one reviewer permission to comment. Copying the URL alone doesn't give anyone access.
+
+```sh
+curl -fsSL https://hub.nudocs.ai/files/q1-launch-model.html.txt -o q1-model.html
+url=$(nhub publish q1-model.html --title "Q1 2027 launch model" \
+  --share-with reviewer@example.com:commenter)
+echo "$url"
+```
+
+### 2. Leave a comment and read it from the CLI
+
+In the reviewer’s browser, open the printed URL. Select **Infrastructure Margin Floor (80%)** and leave a comment asking the author to label the 80% floor as a target. Return to the author’s terminal.
+
+```sh
+nhub wait "$url" --timeout 30 --json
+```
+
+Each call waits once for comment feedback (1–50 seconds, default 30). A timeout exits successfully with `timed_out: true`. To continue, pass the last response’s `wait_cursor` to `nhub wait "$url" --since "$cursor" --timeout 30 --json` after assigning that value to `cursor`. The `next_cursor` from paginated comments is for paging only.
+
+### 3. Revise the heading and request approval
+
+```sh
+sed 's/Infrastructure Margin Floor (80%)/Infrastructure Margin Floor (80% target)/' q1-model.html > q1-model-v2.html
+nhub update "$url" q1-model-v2.html --message "Label the 80% margin floor as a target"
+nhub approvals request "$url" --reviewer reviewer@example.com
+```
+
+In the reviewer’s browser, reload the same link, check the revised heading and select **Approve v2** in the approvals panel. Check the decision separately from comment feedback.
+
+```sh
+nhub approvals list "$url"
+```
+
+Approval applies to the uploaded version. A new version needs a new decision. Interactive pages can also have shared state, such as votes, which can change after approval. Include any values that need sign-off in the uploaded file itself.
+
+When finished, `docker compose -f docker-compose.local.yml down` stops the local stack and retains its named volumes.
+
+## Review with your own tools
+
+- **CLI** — Run the commands above from a terminal or an agent with shell access. See the [CLI reference](packages/cli/README.md) and [starter templates](examples/).
+- **MCP** — Connect a client that supports Streamable HTTP and Hub’s OAuth flow to `https://hub.yourdomain.com/mcp`. See [client setup](docs/SELF-HOSTING.md#5-connect-agents-and-the-cli) and the [agent skill](skills/artifact-hub/SKILL.md).
+- **Browser** — Browse the library, review versions and create revocable guest links. Hub serves HTML artifacts from a separate site in a sandboxed frame. See [architecture](docs/ARCHITECTURE.md) for the isolation model and page permissions.
+
+| Library and review inbox | Built-in browser PDF preview | Word sample page on hub.nudocs.ai |
+|---|---|---|
+| <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/library-dark.png" /><img src=".github/assets/library-light.png" alt="NuDocs Hub Library showing Word, PDF, and HTML artifacts with review status" /></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/pdf-viewer-dark.png" /><img src=".github/assets/pdf-viewer-light.png" alt="NuDocs Hub displaying the fictional operations report in the browser PDF viewer" /></picture> | ![Sample page on hub.nudocs.ai showing the fictional Word proposal as a read-only PDF preview](.github/assets/guest-docx-preview.png) |
+
+## Images and optional document processing
+
+**NuDocs Hub 0.1.0 ships one image**, `ghcr.io/nutrient-io/nudocs-hub:0.1.0-oss`. It includes interactive HTML review, read-only browser PDF preview and downloads of original Office files. It works without a Nutrient account.
+
+For server-side conversions, add a Nutrient Cloud API key with access to the DWS build endpoint. **Review [what leaves your Hub](docs/NUTRIENT-DWS.md) before adding a key.** In the self-hosted stack, a key enables conversions of eligible `working` items by default, including HTML for cover images. Set `DWS_RENDITIONS=0` to disable them. The local demo requires explicit opt-in with `DWS_RENDITIONS=1`. Hub excludes `customer` items from DWS.
+
+Collaborative PDF markup and in-browser Office viewing are planned for a separate Viewer edition under commercial terms.
+
+### Licensing
+
+[Apache 2.0](LICENSE) covers the Hub source. You can install, build, test and run Hub without downloading the Nutrient Web SDK or obtaining a key. Optional hosted conversions use the [Nutrient Cloud API under separate terms](https://www.nutrient.io/legal/cloud-terms/). See [Contributing](CONTRIBUTING.md) for local builds and tests.
+
+The OSS image includes web dependency notices in `/app/THIRD-PARTY-NOTICES.md`. The CLI release includes `THIRD-PARTY-NOTICES.txt`.
+
+Read the [operator checklist](docs/SECURITY-SIGNOFF.md) or [report a vulnerability privately](SECURITY.md).

@@ -1,0 +1,138 @@
+# Single-host Compose stack for NuDocs Hub (`nudocs-hub`).
+#
+# Quick start (pulls the pinned prebuilt Apache-2.0 release image):
+#   cp .env.selfhost.example .env.selfhost
+#   # Fill in APP_ORIGIN, CONTENT_ORIGIN_TEMPLATE, OIDC_*, SESSION_SECRET, and passwords
+#   docker compose --env-file .env.selfhost -f docker-compose.selfhost.yml up -d
+#
+# To build from local source instead, layer `-f docker-compose.build.yml` and pass `--build`.
+#
+# See docs/SELF-HOSTING.md for reverse proxy, wildcard TLS, and OIDC provider guides.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-nudocs_hub}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.selfhost}
+      POSTGRES_DB: ${POSTGRES_DB:-nudocs_hub}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nudocs_hub} -d ${POSTGRES_DB:-nudocs_hub}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  objectstore:
+    profiles: ["s3"]
+    image: chrislusf/seaweedfs:4.05
+    restart: unless-stopped
+    command:
+      - server
+      - -dir=/data
+      - -s3
+      - -s3.port=8333
+      - -s3.allowEmptyFolder=false
+      - -volume.max=0
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+    volumes:
+      - objectstore_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8333/status || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  hub:
+    # Pulls the pinned OSS runtime by default.
+    # Layer `-f docker-compose.build.yml` to build the OSS app from source.
+    image: ${NUDOCS_HUB_IMAGE:-ghcr.io/nutrient-io/nudocs-hub:0.1.0-oss}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${HUB_BIND:-127.0.0.1:8080}:8080"
+    volumes:
+      - hub_blobs:/var/lib/nudocs-hub/blobs
+    environment:
+      NODE_ENV: production
+      HOST: "0.0.0.0"
+      PORT: "8080"
+      MIGRATE_ON_START: "${MIGRATE_ON_START:-1}"
+
+      # Database & blob storage (defaults to durable filesystem volume; switch to BLOB_DRIVER=s3 with HTTPS S3/R2)
+      DATABASE_URL: postgres://${POSTGRES_USER:-nudocs_hub}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-nudocs_hub}
+      BLOB_DRIVER: ${BLOB_DRIVER:-fs}
+      # BLOB_ROOT must stay at or inside the mounted `hub_blobs` volume (enforced at boot via BLOB_VOLUME_ROOT).
+      BLOB_ROOT: ${BLOB_ROOT:-/var/lib/nudocs-hub/blobs}
+      BLOB_VOLUME_ROOT: /var/lib/nudocs-hub/blobs
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_ENDPOINT_URL_S3: ${AWS_ENDPOINT_URL_S3:-}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      BUCKET_NAME: ${BUCKET_NAME:-nudocs-hub-artifacts}
+
+      # Origins (MUST be two distinct registrable domains in production; see docs/SELF-HOSTING.md)
+      APP_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN (e.g. https://hub.nudocs.ai)}
+      CONTENT_ORIGIN_TEMPLATE: ${CONTENT_ORIGIN_TEMPLATE:?Set CONTENT_ORIGIN_TEMPLATE (e.g. https://{label}.nudocscontent.ai)}
+
+      # Organization, admins & branding
+      ORG_NAME: ${ORG_NAME:-My Organization}
+      BRAND_NAME: ${BRAND_NAME:-NuDocs Hub}
+      ALLOWED_EMAIL_DOMAINS: ${ALLOWED_EMAIL_DOMAINS:?Set ALLOWED_EMAIL_DOMAINS (e.g. yourdomain.com or *)}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+
+      # Authentication (AUTH_MODE=oidc supports Google, Okta, Keycloak, Auth0, or GitHub)
+      AUTH_MODE: ${AUTH_MODE:-oidc}
+      OIDC_PROVIDER: ${OIDC_PROVIDER:-oidc}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_TOKEN_AUTH_METHOD: ${OIDC_TOKEN_AUTH_METHOD:-auto}
+      TRUSTED_PROXY_HEADER: ${TRUSTED_PROXY_HEADER:-none}
+      OIDC_SCOPES: ${OIDC_SCOPES:-openid email profile}
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET (32+ random characters)}
+
+      # Optional feature flag defaults (also toggleable per org at /settings/features)
+      FEATURE_GUEST_LINKS: ${FEATURE_GUEST_LINKS:-1}
+      FEATURE_GUEST_ATTRIBUTION: ${FEATURE_GUEST_ATTRIBUTION:-1}
+      FEATURE_CONNECTORS: ${FEATURE_CONNECTORS:-1}
+      FEATURE_AI_BRIDGE: ${FEATURE_AI_BRIDGE:-1}
+      FEATURE_SELF_HOST_ONBOARDING: ${FEATURE_SELF_HOST_ONBOARDING:-1}
+      FEATURE_AGENT_TOKENS: ${FEATURE_AGENT_TOKENS:-1}
+      ALLOW_CUSTOMER_DATA_CLASS: ${ALLOW_CUSTOMER_DATA_CLASS:-0}
+
+      # Optional Nutrient DWS integration (see docs/NUTRIENT-DWS.md)
+      # With a key, eligible working files (including HTML for covers) can go
+      # to Nutrient unless DWS_RENDITIONS=0. Hub excludes customer items.
+      DWS_API_KEY: ${DWS_API_KEY:-}
+      DWS_DOCUMENT_ENGINE_ORIGINS: ${DWS_DOCUMENT_ENGINE_ORIGINS:-}
+      DWS_OFFICE_DATA_CLASSES: ${DWS_OFFICE_DATA_CLASSES:-working}
+      DWS_RENDITIONS: ${DWS_RENDITIONS:-}
+      DWS_RENDITIONS_DATA_CLASSES: ${DWS_RENDITIONS_DATA_CLASSES:-working}
+
+      # Optional Slack integration (see docs/SLACK.md; stays disabled until all three are set)
+      SLACK_TEAM_ID: ${SLACK_TEAM_ID:-}
+      SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
+      SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:-}
+      SLACK_UNFURL_MAX_MEMBERS: ${SLACK_UNFURL_MAX_MEMBERS:-1000}
+
+      # Optional hosted CLI release reader (see packages/cli/README.md; stays disabled until set)
+      CLI_RELEASE_BUCKET: ${CLI_RELEASE_BUCKET:-}
+      CLI_RELEASE_ACCESS_KEY_ID: ${CLI_RELEASE_ACCESS_KEY_ID:-}
+      CLI_RELEASE_SECRET_ACCESS_KEY: ${CLI_RELEASE_SECRET_ACCESS_KEY:-}
+    healthcheck:
+      test: ["CMD-SHELL", "node -e 'fetch(\"http://127.0.0.1:8080/healthz\").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+  hub_blobs:
+  objectstore_data:
