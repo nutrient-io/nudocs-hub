@@ -1,6 +1,6 @@
 # Optional document processing with Nutrient DWS
 
-NuDocs Hub 0.1.1 includes interactive HTML review, local HTML-to-Markdown conversion, read-only PDF preview in the browser and original Office file downloads. None of these operations requires a Nutrient account.
+NuDocs Hub 0.1.2 includes interactive HTML review, local HTML-to-Markdown conversion, read-only PDF preview in the browser and original Office file downloads. None of these operations requires a Nutrient account.
 
 Add [Nutrient Document Web Services (DWS)](https://www.nutrient.io/api/?utm_source=nudocs_hub&utm_medium=docs&utm_campaign=oss_launch&utm_content=setup_overview) for server-side conversions such as Markdown extraction, Office-to-PDF previews and cover images. These work in the OSS image without the Nutrient Web SDK.
 
@@ -20,7 +20,7 @@ See the [runtime defaults](../apps/hub/src/config.ts), [rendition routes](../app
 2. Choose which files can be converted. This example enables conversions for working documents only.
 
 ```dotenv
-NUDOCS_HUB_IMAGE=ghcr.io/nutrient-io/nudocs-hub-oss:0.1.1
+NUDOCS_HUB_IMAGE=ghcr.io/nutrient-io/nudocs-hub-oss:0.1.2
 DWS_RENDITIONS=1
 DWS_RENDITIONS_DATA_CLASSES=working
 ```

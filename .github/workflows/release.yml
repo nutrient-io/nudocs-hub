@@ -214,13 +214,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Enable multi-arch emulation and Buildx
+      - name: Enable multi-arch emulation
         run: |
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends qemu-user-static binfmt-support
-          docker buildx create --name nudocs-builder --driver docker-container --use
-          docker buildx inspect --bootstrap
 
       # Private candidates must never update the shared registry. Keep their OCI
       # archives with the private release for independent digest verification.
@@ -236,6 +234,11 @@ jobs:
           RELEASE_VERSION: ${{ needs.release.outputs.version }}
         run: |
           set -euo pipefail
+          # Use a fresh config for public Docker Hub pulls, independent of runner credentials.
+          export DOCKER_CONFIG="$RUNNER_TEMP/docker-public"
+          mkdir -p "$DOCKER_CONFIG"
+          docker buildx create --name nudocs-builder --driver docker-container --use
+          docker buildx inspect --bootstrap
           docker buildx build \
             --platform linux/amd64,linux/arm64 \
             --provenance=mode=min \
@@ -276,9 +279,14 @@ jobs:
           skopeo copy --all --preserve-digests "oci-archive:$RUNNER_TEMP/nudocs-hub.oci.tar" "docker://$image"
           skopeo inspect --raw "docker://$image" > "$RUNNER_TEMP/published-index.json"
           test "sha256:$(sha256sum "$RUNNER_TEMP/published-index.json" | cut -d' ' -f1)" = "$EXPECTED"
+          # Pull each child digest so Docker can store both platforms locally.
           for arch in amd64 arm64; do
-            docker pull --platform "linux/$arch" "$OSS_IMAGE@$EXPECTED"
-            docker run --rm --network none --platform "linux/$arch" --entrypoint sh "$OSS_IMAGE@$EXPECTED" -ec '
+            manifest=$(jq -er --arg arch "$arch" '
+              [.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch) | .digest]
+              | select(length == 1) | .[0]
+            ' "$RUNNER_TEMP/published-index.json")
+            docker pull --platform "linux/$arch" "$OSS_IMAGE@$manifest"
+            docker run --rm --network none --platform "linux/$arch" --entrypoint sh "$OSS_IMAGE@$manifest" -ec '
               test "$(id -u)" != 0
               test -r src/server.ts
               node --import tsx --eval "void 0"
