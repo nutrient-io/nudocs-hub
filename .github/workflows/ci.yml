@@ -84,6 +84,9 @@ jobs:
       - name: Postgres 16, PgBouncer and the object store
         id: services
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        # All Compose test images are public. Keep runner Docker Hub credentials out of these pulls.
+        env:
+          DOCKER_CONFIG: ${{ runner.temp }}/docker-public
         run: pnpm db:up
       # Run all workspace test suites except @artifact-hub/hub here; hub tests run in parallel in
       # the hub-tests job so core (2.5m) and hub (3.5m) execute concurrently.
@@ -111,6 +114,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Postgres 16, PgBouncer and the object store
         id: services
+        env:
+          DOCKER_CONFIG: ${{ runner.temp }}/docker-public
         run: pnpm db:up
       - run: pnpm --filter @artifact-hub/hub test
       - name: Service logs
@@ -141,6 +146,8 @@ jobs:
       - name: Install ${{ matrix.browser }} for the pinned Playwright version
         run: pnpm --filter @artifact-hub/web exec playwright install --with-deps ${{ matrix.browser }}
       - name: Postgres 16
+        env:
+          DOCKER_CONFIG: ${{ runner.temp }}/docker-public
         run: docker compose up -d --wait postgres
       # Use the same SDK-free web build as the shipped application.
       - run: pnpm --filter @artifact-hub/web exec playwright test --project=${{ matrix.browser }} --shard=${{ matrix.shard }}

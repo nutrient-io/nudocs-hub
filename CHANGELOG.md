@@ -10,6 +10,10 @@ and NuDocs Hub follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ## [Unreleased]
 
+### Security
+
+- Update Vite to 8.3.7 to fix [GHSA-p4f5-76q4-ffq7](https://github.com/advisories/GHSA-p4f5-76q4-ffq7) in network-exposed development servers. The production image serves prebuilt web assets and does not include Vite.
+
 ## [0.1.1] - Security and installation fixes
 
 ### Security
