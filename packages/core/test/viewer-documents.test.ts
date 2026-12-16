@@ -1056,18 +1056,19 @@ describe("deleting the item", () => {
     try {
       const w = await makeOrg(t.db, ["alice"]);
       const { item } = await publishPdf(deps, w.alice, "mid-upload");
-      own.uploadDelayMs = 400;
-      const opening = open(deps, w.alice, item.id, { c });
-      await new Promise((r) => setTimeout(r, 150)); // the upload is in flight
-      await deleteItem(deps, w.alice, item.id);
-      await expect(opening).rejects.toBeInstanceOf(NotFoundError);
+      // Delete only after the fake provider receives the upload, before it answers.
+      // A fixed sleep can race either side of that window on a busy runner.
+      own.holdUpload = async () => {
+        await deleteItem(deps, w.alice, item.id);
+      };
+      await expect(open(deps, w.alice, item.id, { c })).rejects.toBeInstanceOf(NotFoundError);
       expect(own.uploads).toBe(1);
       expect(own.documents.size).toBe(0);
       const rows = await rowsFor(item.id);
       expect(rows.every((r) => r.state === "deleted")).toBe(true);
       expect(rows.map((r) => r.delete_reason).sort()).toEqual(["item_deleted", "orphaned_upload"]);
     } finally {
-      own.uploadDelayMs = 0;
+      own.holdUpload = null;
       await own.stop();
     }
   });

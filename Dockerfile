@@ -63,7 +63,10 @@ COPY packages/sandbox/src packages/sandbox/src
 COPY skills/artifact-hub skills/artifact-hub
 COPY --from=web /app/apps/web/dist apps/web/dist
 # Pre-create the default persistent blob directory owned by `node` so named Docker volumes inherit ownership.
-RUN mkdir -p /var/lib/nudocs-hub/blobs && chown -R node:node /var/lib/nudocs-hub
+# Restrictive checkout or dependency-cache umasks can leave root-owned files unreadable
+# by node. Only adjust paths that need it to avoid copying whole layers on normal builds.
+RUN find /app \( -type f ! -perm -004 -o -type d ! -perm -005 \) -exec chmod a+rX {} + \
+    && mkdir -p /var/lib/nudocs-hub/blobs && chown -R node:node /var/lib/nudocs-hub
 # Build metadata injected at image build time (placed after COPY layers to keep build cache warm).
 ARG APP_VERSION=0.0.0-dev
 ARG GIT_SHA=unknown

@@ -845,13 +845,17 @@ describe("getOrBuildRendition", () => {
     expect(row).toMatchObject({ status: "failed", lease_id: null, attempts: 1 });
     expect(row?.last_error).toBe("unavailable: the build was cancelled (the hub is stopping)");
     releasePut();
-    await new Promise((res) => setTimeout(res, 200));
+    // Wait for the late writer to finish before checking the final row.
+    await expect
+      .poll(async () => (await builds(item.id)).map((b) => [b.detail.result, b.detail.stage ?? null]), {
+        timeout: 3_000,
+      })
+      .toEqual([
+        ["dispatched", null],
+        ["failed", "cancelled"],
+        ["lost", null],
+      ]);
     expect((await rows(version.id))[0]).toMatchObject({ status: "failed", blob_sha256: null });
-    expect((await builds(item.id)).map((b) => [b.detail.result, b.detail.stage ?? null])).toEqual([
-      ["dispatched", null],
-      ["failed", "cancelled"],
-      ["lost", null],
-    ]);
   });
 
   it("never shows a provider's text from a failed row written before fixed reasons (round 1)", async () => {

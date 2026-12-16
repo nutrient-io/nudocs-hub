@@ -279,6 +279,9 @@ jobs:
           for arch in amd64 arm64; do
             docker pull --platform "linux/$arch" "$OSS_IMAGE@$EXPECTED"
             docker run --rm --network none --platform "linux/$arch" --entrypoint sh "$OSS_IMAGE@$EXPECTED" -ec '
+              test "$(id -u)" != 0
+              test -r src/server.ts
+              node --import tsx --eval "void 0"
               grep -q "\"nutrientViewers\": false" /app/apps/web/dist/viewer-edition.json
               test ! -e /app/licenses/nutrient-sdk
               test ! -e /app/apps/web/dist/assets/nutrient-sdk
