@@ -27,17 +27,20 @@ Set `ALLOWED_EMAIL_DOMAINS` to your team’s actual email domains. A wildcard ad
 
 ## 3. Start with Docker Compose
 
-Download the reviewed Compose file and environment template into an empty directory. Both are pinned to `v0.1.0`. From a checkout of that tag, copy `.env.selfhost.example` to `.env.selfhost` instead.
+Download the reviewed Compose file and environment template into an empty directory. Both are pinned to `v0.1.0`. The signed files refer to the retired container location, so the last command saves the current image in `.env.selfhost` for subsequent starts.
 
 ```sh
 umask 077
 curl -fsSLO https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.0/docker-compose.selfhost.yml
-curl -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.0/.env.selfhost.example -o .env.selfhost
+curl -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.0/.env.selfhost.example -o .env.selfhost.example
+sed 's|^NUDOCS_HUB_IMAGE=.*|NUDOCS_HUB_IMAGE=ghcr.io/nutrient-io/nudocs-hub-oss:0.1.0|' .env.selfhost.example > .env.selfhost
 ```
 
 Edit `.env.selfhost` before starting. Set both origins, the sign-in and organization values above, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`. Generate independent random values for `SESSION_SECRET` and `POSTGRES_PASSWORD` using the commands in the example. Leave `DWS_API_KEY` empty until you review [which data leaves the Hub](NUTRIENT-DWS.md).
 
-The default image is `ghcr.io/nutrient-io/nudocs-hub:0.1.0-oss`. The default `fs` driver stores files in the `hub_blobs` volume. For S3-compatible storage, set `BLOB_DRIVER=s3`, `AWS_REGION`, an HTTPS `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `BUCKET_NAME`. Verify a test upload reaches your bucket.
+For an existing deployment, set `NUDOCS_HUB_IMAGE=ghcr.io/nutrient-io/nudocs-hub-oss:0.1.0` in your existing `.env.selfhost` and clear any stale shell override. Run `docker compose --env-file .env.selfhost -f docker-compose.selfhost.yml config --images` after configuring your credentials to verify the selected image.
+
+The default `fs` driver stores files in the `hub_blobs` volume. For S3-compatible storage, set `BLOB_DRIVER=s3`, `AWS_REGION`, an HTTPS `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. Verify a test upload reaches your bucket.
 
 ```sh
 docker compose --env-file .env.selfhost -f docker-compose.selfhost.yml up -d --wait
@@ -46,7 +49,7 @@ curl -fsS http://127.0.0.1:8080/healthz
 
 Look for `"ok":true` in the health response. This checks database connectivity. After configuring the proxy, test sign-in and open an HTML item through the public app origin to check wildcard DNS and TLS.
 
-To build from a checkout, add `-f docker-compose.build.yml` before `up` and `--build` after it. The build and runtime require no Nutrient Web SDK.
+To build from a checkout, leave `NUDOCS_HUB_IMAGE` empty, add `-f docker-compose.build.yml` before `up` and `--build` after it. The build and runtime require no Nutrient Web SDK.
 
 ## 4. Reverse proxy and wildcard TLS
 

@@ -50,7 +50,7 @@ services:
   hub:
     # Pulls the pinned OSS runtime by default.
     # Layer `-f docker-compose.build.yml` to build the OSS app from source.
-    image: ${NUDOCS_HUB_IMAGE:-ghcr.io/nutrient-io/nudocs-hub:0.1.0-oss}
+    image: ${NUDOCS_HUB_IMAGE:-ghcr.io/nutrient-io/nudocs-hub-oss:0.1.0}
     restart: unless-stopped
     depends_on:
       postgres:

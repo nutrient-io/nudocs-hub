@@ -25,6 +25,7 @@ jobs:
       tag: ${{ steps.tag.outputs.tag }}
       version: ${{ steps.tag.outputs.version }}
       prerelease: ${{ steps.tag.outputs.prerelease }}
+      image: ${{ steps.tag.outputs.image }}
     steps:
       - name: Validate SemVer tag
         id: tag
@@ -48,6 +49,9 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          # Keep the GitHub source URL unchanged. Only the GHCR package has the suffix.
+          image="ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')-oss"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -187,6 +191,8 @@ jobs:
   docker:
     name: Build and verify OSS images
     needs: release
+    env:
+      OSS_IMAGE: ${{ needs.release.outputs.image }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     permissions:
@@ -224,7 +230,7 @@ jobs:
             --label "org.opencontainers.image.version=${RELEASE_VERSION}" \
             --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
             --label "org.opencontainers.image.licenses=Apache-2.0" \
-            --tag "ghcr.io/${GITHUB_REPOSITORY,,}:${RELEASE_VERSION}-oss" \
+            --tag "${OSS_IMAGE}:${RELEASE_VERSION}" \
             .
 
       - name: Verify both archived manifests, notices and SDK exclusion
@@ -250,13 +256,13 @@ jobs:
           set -euo pipefail
           sudo apt-get install -y --no-install-recommends skopeo
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          image="ghcr.io/${GITHUB_REPOSITORY,,}:${RELEASE_VERSION}-oss"
+          image="${OSS_IMAGE}:${RELEASE_VERSION}"
           skopeo copy --all --preserve-digests "oci-archive:$RUNNER_TEMP/nudocs-hub.oci.tar" "docker://$image"
           skopeo inspect --raw "docker://$image" > "$RUNNER_TEMP/published-index.json"
           test "sha256:$(sha256sum "$RUNNER_TEMP/published-index.json" | cut -d' ' -f1)" = "$EXPECTED"
           for arch in amd64 arm64; do
-            docker pull --platform "linux/$arch" "${image%:*}@$EXPECTED"
-            docker run --rm --network none --platform "linux/$arch" --entrypoint sh "${image%:*}@$EXPECTED" -ec '
+            docker pull --platform "linux/$arch" "$OSS_IMAGE@$EXPECTED"
+            docker run --rm --network none --platform "linux/$arch" --entrypoint sh "$OSS_IMAGE@$EXPECTED" -ec '
               grep -q "\"nutrientViewers\": false" /app/apps/web/dist/viewer-edition.json
               test ! -e /app/licenses/nutrient-sdk
               test ! -e /app/apps/web/dist/assets/nutrient-sdk
@@ -266,7 +272,7 @@ jobs:
           done
 
   docker-promote:
-    name: Promote floating GHCR aliases (:oss, :latest)
+    name: Promote the stable OSS image to latest
     needs: [release, docker]
     if: github.event.repository.private == false && vars.PUBLISH_GHCR == 'true' && needs.release.outputs.prerelease != 'true'
     runs-on: ubuntu-24.04
@@ -319,10 +325,12 @@ jobs:
           set -euo pipefail
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
 
-      - name: Promote :oss and :latest aliases
+      - name: Point latest to the verified multi-architecture index
         if: ${{ steps.check_latest.outputs.should_promote == 'true' }}
         shell: bash
+        env:
+          OSS_IMAGE: ${{ needs.release.outputs.image }}
+          EXPECTED: ${{ needs.docker.outputs.digest }}
         run: |
           set -euo pipefail
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          docker buildx imagetools create --tag "${image}:oss" --tag "${image}:latest" "${image}@${{ needs.docker.outputs.digest }}"
+          docker buildx imagetools create --tag "${OSS_IMAGE}:latest" "$OSS_IMAGE@$EXPECTED"

@@ -20,7 +20,7 @@ See the [runtime defaults](../apps/hub/src/config.ts), [rendition routes](../app
 2. Choose which files can be converted. This example enables conversions for working documents only.
 
 ```dotenv
-NUDOCS_HUB_IMAGE=ghcr.io/nutrient-io/nudocs-hub:0.1.0-oss
+NUDOCS_HUB_IMAGE=ghcr.io/nutrient-io/nudocs-hub-oss:0.1.0
 DWS_RENDITIONS=1
 DWS_RENDITIONS_DATA_CLASSES=working
 ```

@@ -21,8 +21,8 @@ body:
     attributes:
       label: Deployment / Edition
       options:
-        - Local Docker Compose (:oss)
-        - Self-hosted production (:oss)
+        - Local Docker Compose (OSS)
+        - Self-hosted production (OSS)
         - Built from source
         - Standalone CLI (nhub)
     validations:
