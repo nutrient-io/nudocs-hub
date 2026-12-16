@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   release:
-    name: Create GitHub Release
+    name: Prepare draft GitHub Release
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -27,6 +27,12 @@ jobs:
       prerelease: ${{ steps.tag.outputs.prerelease }}
       image: ${{ steps.tag.outputs.image }}
     steps:
+      - name: Require registry publication for public app releases
+        if: github.event.repository.private == false && vars.PUBLISH_GHCR != 'true'
+        run: |
+          echo "::error::Public installs require PUBLISH_GHCR=true. No release created."
+          exit 1
+
       - name: Validate SemVer tag
         id: tag
         shell: bash
@@ -122,7 +128,7 @@ jobs:
             echo "has_changelog_section=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Create GitHub Release
+      - name: Prepare draft GitHub Release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -134,18 +140,21 @@ jobs:
           CHANGELOG_NOTES: ${{ steps.notes.outputs.changelog_notes }}
         run: |
           set -euo pipefail
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            echo "Release $RELEASE_TAG already exists; skipping creation."
+          if draft="$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)"; then
+            if [[ "$draft" != true ]]; then
+              echo "::error::Refusing to change published release $RELEASE_TAG"
+              exit 1
+            fi
+            echo "Resuming draft $RELEASE_TAG"
           else
             args=(
               "$RELEASE_TAG"
+              --draft
               --verify-tag
               --title "NuDocs Hub $RELEASE_TAG"
             )
             if [[ "$PRERELEASE" == "true" ]]; then
-              args+=(--prerelease --latest=false)
-            else
-              args+=(--latest)
+              args+=(--prerelease)
             fi
             if [[ -n "$PREV_TAG" ]]; then
               args+=(--generate-notes --notes-start-tag "$PREV_TAG")
@@ -215,7 +224,14 @@ jobs:
 
       # Private candidates must never update the shared registry. Keep their OCI
       # archives with the private release for independent digest verification.
+      - name: Restore any previously attached draft archive
+        id: archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release-archive.sh restore
+
       - name: Build both architectures
+        if: steps.archive.outputs.restored != 'true'
         env:
           RELEASE_VERSION: ${{ needs.release.outputs.version }}
         run: |
@@ -237,16 +253,16 @@ jobs:
         id: verify
         run: |
           set -euo pipefail
-          python3 scripts/verify-oss-archive.py "$RUNNER_TEMP/nudocs-hub.oci.tar" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          python3 scripts/verify-oss-archive.py "$RUNNER_TEMP/nudocs-hub.oci.tar" "$GITHUB_SHA" "${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
           (cd "$RUNNER_TEMP" && sha256sum nudocs-hub.oci.tar > nudocs-hub.oci.tar.sha256)
 
       - name: Attach verified archive
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP/nudocs-hub.oci.tar" "$RUNNER_TEMP/nudocs-hub.oci.tar.sha256"
+        run: bash scripts/release-archive.sh attach
 
       - name: Publish the exact verified index and compare the registry digest
+        id: registry
         if: github.event.repository.private == false && vars.PUBLISH_GHCR == 'true'
         env:
           GHCR_TOKEN: ${{ github.token }}
@@ -263,6 +279,9 @@ jobs:
           for arch in amd64 arm64; do
             docker pull --platform "linux/$arch" "$OSS_IMAGE@$EXPECTED"
             docker run --rm --network none --platform "linux/$arch" --entrypoint sh "$OSS_IMAGE@$EXPECTED" -ec '
+              test "$(id -u)" != 0
+              test -r src/server.ts
+              node --import tsx --eval "void 0"
               grep -q "\"nutrientViewers\": false" /app/apps/web/dist/viewer-edition.json
               test ! -e /app/licenses/nutrient-sdk
               test ! -e /app/apps/web/dist/assets/nutrient-sdk
@@ -270,6 +289,24 @@ jobs:
               ! grep -q "@nutrient-sdk/" /app/THIRD-PARTY-NOTICES.md
             '
           done
+
+      - name: Publish verified GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ needs.release.outputs.prerelease }}
+          PRIVATE: ${{ github.event.repository.private }}
+          REGISTRY_RESULT: ${{ steps.registry.outcome }}
+        run: |
+          set -euo pipefail
+          if [[ "$PRIVATE" != true && "$REGISTRY_RESULT" != success ]]; then
+            echo "::error::Registry verification required for a public release"
+            exit 1
+          fi
+          args=(--draft=false)
+          if [[ "$PRERELEASE" == true ]]; then
+            args+=(--prerelease --latest=false)
+          fi
+          gh release edit "$GITHUB_REF_NAME" "${args[@]}"
 
   docker-promote:
     name: Promote the stable OSS image to latest

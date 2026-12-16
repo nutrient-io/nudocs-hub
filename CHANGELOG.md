@@ -10,6 +10,23 @@ and NuDocs Hub follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ## [Unreleased]
 
+## [0.1.1] - Security and installation fixes
+
+### Security
+
+- Update Node.js to 22.24.0 and `@hono/node-server` to 2.1.13, including fixes for [GHSA-jpvv-r467-5p4w](https://github.com/advisories/GHSA-jpvv-r467-5p4w) and [GHSA-qv5m-9pm6-hqp3](https://github.com/advisories/GHSA-qv5m-9pm6-hqp3).
+- Update development dependencies for the MCP client and Drizzle tooling.
+
+### Fixed
+
+- Use `ghcr.io/nutrient-io/nudocs-hub-oss:0.1.1` for both Compose installations. Keep releases in draft until image verification completes.
+- Report the running application version in DWS requests.
+- Make application files readable by the unprivileged container user even when built from a restrictive checkout.
+
+### Upgrade
+
+Follow the [upgrade and rollback instructions](https://github.com/nutrient-io/nudocs-hub/blob/v0.1.1/docs/SELF-HOSTING.md#upgrading-from-010) to replace any old image override. No database migration or CLI update is required.
+
 ## [0.1.0] - Initial release
 
 NuDocs Hub gives your team a stable link for reviewing an agent’s work. The Apache-2.0 core runs on your own infrastructure.

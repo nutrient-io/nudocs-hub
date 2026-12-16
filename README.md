@@ -20,11 +20,11 @@ The Word demo shows a PDF preview generated with [Nutrient Document Web Services
 
 Use Docker Compose v2 in an empty directory. Keep the local stack on loopback. Its development login accepts any `@example.com` address. Cloud conversions are off by default in the local stack. These commands also clear an inherited DWS key for the demo.
 
-The signed `v0.1.0` Compose file predates the dedicated OSS package. Keep the `NUDOCS_HUB_IMAGE` override below when starting it, or save that setting in a local `.env` file. The Compose files on `main` already use the new package.
+The Compose file selects the versioned OSS image. When upgrading, remove any old `NUDOCS_HUB_IMAGE` override from your shell and local `.env` or set it to `ghcr.io/nutrient-io/nudocs-hub-oss:0.1.1`.
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.0/docker-compose.local.yml
-DWS_API_KEY='' DWS_RENDITIONS=0 NUDOCS_HUB_IMAGE=ghcr.io/nutrient-io/nudocs-hub-oss:0.1.0 docker compose -f docker-compose.local.yml up -d --wait
+curl -fsSLO https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.1/docker-compose.local.yml
+DWS_API_KEY='' DWS_RENDITIONS=0 docker compose -f docker-compose.local.yml up -d --wait
 ```
 
 Open [hub.localhost:8080](http://hub.localhost:8080) in two separate browser profiles. Sign in as `author@example.com` in your default profile and `reviewer@example.com` in the other. Use a browser that resolves both `hub.localhost` and `*.hubcontent.localhost` to loopback.
@@ -100,9 +100,9 @@ When finished, `docker compose -f docker-compose.local.yml down` stops the local
 
 ## Images and optional document processing
 
-**NuDocs Hub 0.1.0 ships one image**, `ghcr.io/nutrient-io/nudocs-hub-oss:0.1.0`, for Linux AMD64 and ARM64. It includes interactive HTML review, read-only browser PDF preview and downloads of original Office files. It works without a Nutrient account.
+**NuDocs Hub 0.1.1 ships one image**, `ghcr.io/nutrient-io/nudocs-hub-oss:0.1.1`, for Linux AMD64 and ARM64. It includes interactive HTML review, read-only browser PDF preview and downloads of original Office files. It works without a Nutrient account.
 
-Use the versioned tag for repeatable deployments. The `latest` tag tracks the current stable release. To pin the exact 0.1.0 multi-platform index, use `ghcr.io/nutrient-io/nudocs-hub-oss@sha256:0eb2c9d536217c4b7f5000fe85b48ea93c579a69ba096fbf70ff7bf2d49d2b87`.
+Use the versioned tag for repeatable deployments. The `latest` tag tracks the current stable release. For an immutable pin, use the multi-platform index digest from the [verified release archive](CONTRIBUTING.md#container-release-verification) as `ghcr.io/nutrient-io/nudocs-hub-oss@sha256:<digest>`.
 
 For server-side conversions, add a Nutrient Cloud API key with access to the DWS build endpoint. **Review [what leaves your Hub](docs/NUTRIENT-DWS.md) before adding a key.** In the self-hosted stack, a key enables conversions of eligible `working` items by default, including HTML for cover images. Set `DWS_RENDITIONS=0` to disable them. The local demo requires explicit opt-in with `DWS_RENDITIONS=1`. Hub excludes `customer` items from DWS.
 

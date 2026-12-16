@@ -6,6 +6,7 @@
 // either. A session token is returned to the caller (for the one browser that asked for it) and
 // is otherwise only remembered as something to redact.
 
+import { hubUserAgent } from "../user-agent.js";
 import {
   type ProviderDocument,
   type ProviderListing,
@@ -358,7 +359,7 @@ export class DwsViewerClient implements WorkingCopyStore {
         method,
         headers: {
           Authorization: `Bearer ${this.#apiKey}`,
-          "User-Agent": "nudocs-hub/0.1.0",
+          "User-Agent": hubUserAgent(),
           ...(opts.contentType ? { "Content-Type": opts.contentType } : {}),
         },
         ...(opts.body !== undefined ? { body: opts.body as NonNullable<RequestInit["body"]> } : {}),

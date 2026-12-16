@@ -31,6 +31,6 @@ body:
     id: version
     attributes:
       label: Version / Environment
-      placeholder: "e.g. v0.1.0, macOS 15 / Ubuntu 24.04, Chromium 131"
+      placeholder: "e.g. v0.1.1, macOS 15 / Ubuntu 24.04, Chromium 131"
     validations:
       required: false

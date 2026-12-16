@@ -19,7 +19,7 @@
     "@artifact-hub/core": "workspace:*",
     "@artifact-hub/sandbox": "workspace:*",
     "@aws-sdk/client-s3": "3.1161.0",
-    "@hono/node-server": "^2.1.5",
+    "@hono/node-server": "^2.1.13",
     "@modelcontextprotocol/server": "2.4.0",
     "hono": "^4.13.16",
     "jose": "^6.2.14",

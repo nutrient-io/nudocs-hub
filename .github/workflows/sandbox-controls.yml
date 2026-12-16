@@ -52,7 +52,7 @@ concurrency:
 
 env:
   # The Node version of the image (Dockerfile) and of local development (.nvmrc says 22).
-  NODE_VERSION: 22.16.0
+  NODE_VERSION: 22.24.0
 
 jobs:
   isolation-controls:

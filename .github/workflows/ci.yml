@@ -29,7 +29,7 @@ concurrency:
 
 env:
   # The Node version of the image (Dockerfile) and of local development (.nvmrc says 22).
-  NODE_VERSION: 22.16.0
+  NODE_VERSION: 22.24.0
 
 jobs:
   checks:
@@ -59,6 +59,8 @@ jobs:
       - run: node scripts/check-oss-hygiene.mjs
       - id: install
         run: pnpm install --frozen-lockfile
+      - run: pnpm audit --prod
+      - run: bash scripts/test-release-archive.sh
       # The three checks below each run whatever the others did, so one run reports every
       # failing check, not only the first.
       - run: pnpm lint

@@ -4,6 +4,7 @@
 // on DwsAiGatewayClient and never enters the hub config object, logs, error messages, audit rows,
 // or responses. Upstream bodies are capped in bytes before UTF-8 decoding and JSON parsing.
 
+import { hubUserAgent } from "../user-agent.js";
 import {
   AI_MESSAGE_ROLES,
   AI_MODEL_NAME_PATTERN,
@@ -193,7 +194,7 @@ export class DwsAiGatewayClient implements AiGatewayProvider {
           Authorization: `Bearer ${this.#apiKey}`,
           "Content-Type": "application/json",
           Accept: "application/json",
-          "User-Agent": "nudocs-hub/0.1.0",
+          "User-Agent": hubUserAgent(),
         },
         body: JSON.stringify(payload),
         signal: combinedSignal,

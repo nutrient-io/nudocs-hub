@@ -15,6 +15,7 @@
 // Every call may be metered against the DWS plan; whether builds are is not known. The hub turns
 // this producer on only when DWS_RENDITIONS=1 (apps/hub/src/config.ts).
 
+import { hubUserAgent } from "../user-agent.js";
 import { DWS_DEFAULT_API_URL, DwsConfigError, dwsErrorFields } from "../viewerstore/dws.js";
 import {
   type RenditionInput,
@@ -227,7 +228,7 @@ export class DwsBuildProducer implements RenditionProducer {
         headers: {
           Authorization: `Bearer ${this.#apiKey}`,
           Accept: accept,
-          "User-Agent": "nudocs-hub/0.1.0",
+          "User-Agent": hubUserAgent(),
         },
         body: form,
         signal,
