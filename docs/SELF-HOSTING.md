@@ -27,18 +27,15 @@ Set `ALLOWED_EMAIL_DOMAINS` to your team’s actual email domains. A wildcard ad
 
 ## 3. Start with Docker Compose
 
-Download the reviewed Compose file and environment template into an empty directory. Both are pinned to `v0.1.0`. The signed files refer to the retired container location, so the last command saves the current image in `.env.selfhost` for subsequent starts.
+For a new installation, download the Compose file and environment template into an empty directory. From a checkout of `v0.1.1`, copy `.env.selfhost.example` to `.env.selfhost` instead. For upgrades, keep your existing configuration and follow [the upgrade procedure](#upgrading-from-010).
 
 ```sh
 umask 077
-curl -fsSLO https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.0/docker-compose.selfhost.yml
-curl -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.0/.env.selfhost.example -o .env.selfhost.example
-sed 's|^NUDOCS_HUB_IMAGE=.*|NUDOCS_HUB_IMAGE=ghcr.io/nutrient-io/nudocs-hub-oss:0.1.0|' .env.selfhost.example > .env.selfhost
+curl -fsSLO https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.1/docker-compose.selfhost.yml
+curl -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.1/.env.selfhost.example -o .env.selfhost
 ```
 
 Edit `.env.selfhost` before starting. Set both origins, the sign-in and organization values above, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`. Generate independent random values for `SESSION_SECRET` and `POSTGRES_PASSWORD` using the commands in the example. Leave `DWS_API_KEY` empty until you review [which data leaves the Hub](NUTRIENT-DWS.md).
-
-For an existing deployment, set `NUDOCS_HUB_IMAGE=ghcr.io/nutrient-io/nudocs-hub-oss:0.1.0` in your existing `.env.selfhost` and clear any stale shell override. Run `docker compose --env-file .env.selfhost -f docker-compose.selfhost.yml config --images` after configuring your credentials to verify the selected image.
 
 The default `fs` driver stores files in the `hub_blobs` volume. For S3-compatible storage, set `BLOB_DRIVER=s3`, `AWS_REGION`, an HTTPS `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. Verify a test upload reaches your bucket.
 
@@ -87,7 +84,7 @@ Administrators can override environment defaults per organization at `/settings/
 
 ## 7. Optional Nutrient DWS integration
 
-The 0.1.0 OSS image provides read-only PDF preview, Office file downloads and local HTML-to-Markdown conversion. Collaborative PDF markup and in-browser Office viewing require a separate Viewer edition planned for a later release.
+The 0.1.1 OSS image provides read-only PDF preview, Office file downloads and local HTML-to-Markdown conversion. Collaborative PDF markup and in-browser Office viewing require a separate Viewer edition planned for a later release.
 
 **Adding `DWS_API_KEY` enables server-side conversions by default in the self-hosted stack.** Eligible `working` files, including HTML for covers, may go to Nutrient. The local demo requires explicit opt-in with `DWS_RENDITIONS=1`. Set `DWS_RENDITIONS=0` to disable conversions. See the [data flow and setup guide](NUTRIENT-DWS.md).
 
@@ -259,3 +256,19 @@ When an organization switches from `AUTH_MODE=cloudflare-access` or `dev` to `AU
    COMMIT;
    ```
 4. Ask the user to sign in again; they will resume under the exact same `users.id` with all existing items, comments, and grants intact.
+
+## Upgrading from 0.1.0
+
+1. Back up the database, blobs and configuration together as described above. Record the running image digest. Keep your existing Compose file, volumes and secrets.
+2. Set `NUDOCS_HUB_IMAGE=ghcr.io/nutrient-io/nudocs-hub-oss:0.1.1` in your existing `.env.selfhost`. Clear stale overrides in your shell and `.env`. The original 0.1.0 Compose file requires this explicit image setting.
+3. Confirm the image before recreating the Hub. Run each command from the original deployment directory.
+
+```sh
+unset NUDOCS_HUB_IMAGE
+docker compose --env-file .env.selfhost -f docker-compose.selfhost.yml config --images
+docker compose --env-file .env.selfhost -f docker-compose.selfhost.yml pull hub
+docker compose --env-file .env.selfhost -f docker-compose.selfhost.yml up -d --wait hub
+curl -fsS http://127.0.0.1:8080/healthz
+```
+
+Verify sign-in, an existing review and its version history. This patch has no schema changes. To roll back, set the override to your previous image digest and repeat the commands above. Restore the matching backup if necessary.

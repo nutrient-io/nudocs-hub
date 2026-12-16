@@ -401,7 +401,7 @@ Config (`GET /api/config`):
 
 ## PDF viewer
 
-**The Viewer edition is unavailable in 0.1.0.** The OSS app previews PDFs with the browser and offers the original Office files for download. See [document processing](../../docs/NUTRIENT-DWS.md) for optional server-side conversions.
+**The Viewer edition is unavailable in 0.1.1.** The OSS app previews PDFs with the browser and offers the original Office files for download. See [document processing](../../docs/NUTRIENT-DWS.md) for optional server-side conversions.
 
 The following section describes the separate Viewer integration contract and fixtures. `src/dws-viewer.ts` is the PDF provider behind `ViewerProviders` in `src/viewers.ts`. The server only starts the Viewer client and document maintenance jobs with both a Viewer-capable web build and `DWS_API_KEY`.
 

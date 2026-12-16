@@ -20,7 +20,7 @@ def digest(data):
     return "sha256:" + hashlib.sha256(data).hexdigest()
 
 
-def check_image(archive, revision):
+def check_image(archive, revision, version=None):
     members = {m.name.removeprefix("./"): m for m in archive if m.isfile()}
 
     def read(name):
@@ -60,6 +60,9 @@ def check_image(archive, revision):
         labels = config["config"]["Labels"]
         require(labels["org.opencontainers.image.revision"] == revision, "Wrong revision")
         require(labels["org.opencontainers.image.licenses"] == "Apache-2.0", "Wrong license")
+        if version is not None:
+            require(labels["org.opencontainers.image.version"] == version, "Wrong release version")
+            require("APP_VERSION=" + version in config["config"]["Env"], "Wrong runtime version")
         files = {}
         for layer in manifest["layers"]:
             with tarfile.open(fileobj=io.BytesIO(blob(layer)), mode="r|*") as fs:
@@ -86,4 +89,4 @@ def check_image(archive, revision):
 
 if __name__ == "__main__":
     with tarfile.open(sys.argv[1]) as archive:
-        print("digest=" + check_image(archive, sys.argv[2]))
+        print("digest=" + check_image(archive, sys.argv[2], *sys.argv[3:]))

@@ -7,7 +7,7 @@
 #
 # Node matches .nvmrc / engines (22) at the exact version the tests run on.
 
-ARG NODE_IMAGE=node:22.16.0-bookworm-slim
+ARG NODE_IMAGE=node:22.24.0-bookworm-slim
 
 # ---- pnpm at the version in package.json "packageManager" ----
 FROM ${NODE_IMAGE} AS pnpm
