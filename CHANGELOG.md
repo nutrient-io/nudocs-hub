@@ -10,9 +10,20 @@ and NuDocs Hub follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ## [Unreleased]
 
+## [0.1.2] - Development server security and release fixes
+
 ### Security
 
 - Update Vite to 8.3.7 to fix [GHSA-p4f5-76q4-ffq7](https://github.com/advisories/GHSA-p4f5-76q4-ffq7) in network-exposed development servers. The production image serves prebuilt web assets and does not include Vite.
+
+### Fixed
+
+- Use a clean Docker configuration for public CI and build images. Verify each published architecture by its own manifest digest.
+- Pin both Compose installations to `ghcr.io/nutrient-io/nudocs-hub-oss:0.1.2`.
+
+### Upgrade
+
+Follow the [upgrade and rollback guide](https://github.com/nutrient-io/nudocs-hub/blob/v0.1.2/docs/SELF-HOSTING.md#upgrading-from-010-or-011). There are no schema changes. The standalone CLI remains at 0.1.0.
 
 ## [0.1.1] - Security and installation fixes
 

@@ -27,12 +27,12 @@ Set `ALLOWED_EMAIL_DOMAINS` to your team’s actual email domains. A wildcard ad
 
 ## 3. Start with Docker Compose
 
-For a new installation, download the Compose file and environment template into an empty directory. From a checkout of `v0.1.1`, copy `.env.selfhost.example` to `.env.selfhost` instead. For upgrades, keep your existing configuration and follow [the upgrade procedure](#upgrading-from-010).
+For a new installation, download the Compose file and environment template into an empty directory. From a checkout of `v0.1.2`, copy `.env.selfhost.example` to `.env.selfhost` instead. For upgrades, keep your existing configuration and follow [the upgrade procedure](#upgrading-from-010-or-011).
 
 ```sh
 umask 077
-curl -fsSLO https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.1/docker-compose.selfhost.yml
-curl -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.1/.env.selfhost.example -o .env.selfhost
+curl -fsSLO https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.2/docker-compose.selfhost.yml
+curl -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.2/.env.selfhost.example -o .env.selfhost
 ```
 
 Edit `.env.selfhost` before starting. Set both origins, the sign-in and organization values above, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`. Generate independent random values for `SESSION_SECRET` and `POSTGRES_PASSWORD` using the commands in the example. Leave `DWS_API_KEY` empty until you review [which data leaves the Hub](NUTRIENT-DWS.md).
@@ -84,7 +84,7 @@ Administrators can override environment defaults per organization at `/settings/
 
 ## 7. Optional Nutrient DWS integration
 
-The 0.1.1 OSS image provides read-only PDF preview, Office file downloads and local HTML-to-Markdown conversion. Collaborative PDF markup and in-browser Office viewing require a separate Viewer edition planned for a later release.
+The 0.1.2 OSS image provides read-only PDF preview, Office file downloads and local HTML-to-Markdown conversion. Collaborative PDF markup and in-browser Office viewing require a separate Viewer edition planned for a later release.
 
 **Adding `DWS_API_KEY` enables server-side conversions by default in the self-hosted stack.** Eligible `working` files, including HTML for covers, may go to Nutrient. The local demo requires explicit opt-in with `DWS_RENDITIONS=1`. Set `DWS_RENDITIONS=0` to disable conversions. See the [data flow and setup guide](NUTRIENT-DWS.md).
 
@@ -257,10 +257,10 @@ When an organization switches from `AUTH_MODE=cloudflare-access` or `dev` to `AU
    ```
 4. Ask the user to sign in again; they will resume under the exact same `users.id` with all existing items, comments, and grants intact.
 
-## Upgrading from 0.1.0
+## Upgrading from 0.1.0 or 0.1.1
 
 1. Back up the database, blobs and configuration together as described above. Record the running image digest. Keep your existing Compose file, volumes and secrets.
-2. Set `NUDOCS_HUB_IMAGE=ghcr.io/nutrient-io/nudocs-hub-oss:0.1.1` in your existing `.env.selfhost`. Clear stale overrides in your shell and `.env`. The original 0.1.0 Compose file requires this explicit image setting.
+2. Set `NUDOCS_HUB_IMAGE=ghcr.io/nutrient-io/nudocs-hub-oss:0.1.2` in your existing `.env.selfhost`. Clear stale overrides in your shell and `.env`. This overrides the image selected by the older Compose file.
 3. Confirm the image before recreating the Hub. Run each command from the original deployment directory.
 
 ```sh

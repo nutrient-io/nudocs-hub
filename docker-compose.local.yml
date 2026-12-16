@@ -39,7 +39,7 @@ services:
   hub:
     # Pulls the pinned Apache-2.0 release image by default (zero local compile).
     # Layer `-f docker-compose.build.yml` to build the OSS app from source.
-    image: ${NUDOCS_HUB_IMAGE:-ghcr.io/nutrient-io/nudocs-hub-oss:0.1.1}
+    image: ${NUDOCS_HUB_IMAGE:-ghcr.io/nutrient-io/nudocs-hub-oss:0.1.2}
     depends_on:
       postgres:
         condition: service_healthy
