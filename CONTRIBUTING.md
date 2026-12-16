@@ -6,7 +6,7 @@ Thank you for your interest in contributing to **NuDocs Hub (`nudocs-hub`)**! Th
 
 ## Prerequisites
 
-- **Node.js `22.16.0`** (see `.nvmrc`)
+- **Node.js `22.24.0`** (the CI and Docker version on the Node 22 line)
 - **pnpm `10.x`** (`corepack enable` picks up the pinned `packageManager` version)
 - **Go `1.26.2+`** (for `packages/cli`)
 - **Docker / Docker Compose** (for local PostgreSQL 16, PgBouncer, and SeaweedFS object storage)
@@ -122,4 +122,4 @@ The application release builds one OCI archive for Linux AMD64 and ARM64. The wo
 
 The workflow starts with a draft. If a build or registry check fails, retry the failed job. It reuses any attached draft archive, verifies the revision and version again, and compares existing asset digests before uploading missing files. Investigate mismatches before retrying. Published releases are never overwritten.
 
-Private releases attach the verified archive without publishing to a registry. Public application releases require the registry flag before creating a draft. Registry publication requires a public repository and the Actions variable `PUBLISH_GHCR=true`. The OSS package uses the repository name with an `-oss` suffix, e.g. `ghcr.io/nutrient-io/nudocs-hub-oss:0.1.1` for `v0.1.1`. The workflow keeps the GitHub source URL unchanged, compares the registry digest with the inspected index and checks each architecture by digest. Only the newest stable release updates `latest`.
+Private releases attach the verified archive without publishing to a registry. Public application releases require the Actions variable `PUBLISH_GHCR=true` before creating a draft. The OSS package uses the repository name with an `-oss` suffix, e.g. `ghcr.io/nutrient-io/nudocs-hub-oss:0.1.1` for `v0.1.1`. The workflow keeps the GitHub source URL unchanged, compares the registry digest with the inspected index and checks each architecture by digest. Only the newest stable release updates `latest`.

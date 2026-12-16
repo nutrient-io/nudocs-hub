@@ -21,6 +21,7 @@ and NuDocs Hub follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 - Use `ghcr.io/nutrient-io/nudocs-hub-oss:0.1.1` for both Compose installations. Keep releases in draft until image verification completes.
 - Report the running application version in DWS requests.
+- Make application files readable by the unprivileged container user even when built from a restrictive checkout.
 
 ### Upgrade
 
