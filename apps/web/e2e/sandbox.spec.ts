@@ -25,6 +25,50 @@ const SCRIPTED = [
   "</body></html>",
 ].join("");
 
+test("a temporary HTML preview failure can be retried without weakening static mode", async ({
+  page,
+  request,
+  watch,
+}) => {
+  await devSignIn(page, uniqueEmail("preview"));
+  const pub = await agentPublishHtml(request, await sessionToken(page), {
+    title: "Quarterly review",
+    html: SCRIPTED,
+    data_class: "confidential",
+  });
+  const endpoint = `**/api/items/${pub.item.id}/versions/*/render`;
+  const injected: string[] = [];
+  await page.route(endpoint, (route) => {
+    injected.push(`HTTP 503 GET ${new URL(route.request().url()).pathname}`);
+    return route.fulfill({
+      status: 503,
+      headers: { "Retry-After": "5" },
+      json: { error: { code: "unavailable", message: "HTML preview temporarily unavailable." } },
+    });
+  });
+  await page.goto(`/i/${pub.item.id}`);
+  const retry = page.getByRole("button", { name: "Try again", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(page.getByTestId("cannot-render-static")).toHaveCount(0);
+  await expect(page.locator("#shim-frame")).toHaveCount(0);
+  await page.unroute(endpoint);
+  await retry.click();
+  await waitForArtifact(page);
+  await expect(innerLocator(page).locator("#out")).toHaveText("ORIGINAL TEXT");
+  await expect(retry).toHaveCount(0);
+  // Account for only the responses injected above, including Chromium's console notices.
+  expect(injected.length).toBeGreaterThan(0);
+  for (const response of injected) {
+    const index = watch.problems.indexOf(response);
+    expect(index).toBeGreaterThanOrEqual(0);
+    watch.problems.splice(index, 1);
+    const notice = watch.problems.findIndex((p) =>
+      p.startsWith("console error: Failed to load resource: the server responded with a status of 503"),
+    );
+    if (notice >= 0) watch.problems.splice(notice, 1);
+  }
+});
+
 for (const dataClass of ["working", "confidential"] as const) {
   test(`plain clicks in ${dataClass} HTML previews open web links in a new tab`, async ({
     page,

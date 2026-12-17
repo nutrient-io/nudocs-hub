@@ -16,6 +16,7 @@ import {
   StaleOidcCallbackError,
   sampleDbClockTimestamp,
   signInOidcUser,
+  stripTrailingSlashes,
 } from "@artifact-hub/core";
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -409,10 +410,6 @@ function parseGithubNextEmailPageUrl(linkHeader: string | null, initialUrl: URL)
   return foundNext;
 }
 
-function stripTrailingSlashes(raw: string): string {
-  return raw.trim().replace(/\/+$/, "");
-}
-
 function validateEndpointUrl(raw: string, requireHttps: boolean, label: string): string {
   let u: URL;
   try {
@@ -645,7 +642,7 @@ export function oidcRoutes(opts: OidcRoutesOptions): Hono {
 
   async function fetchDiscovery(issuer: string): Promise<OidcDiscovery> {
     const expectedIssuer = issuer;
-    const url = `${stripTrailingSlashes(expectedIssuer)}/.well-known/openid-configuration`;
+    const url = `${stripTrailingSlashes(expectedIssuer.trim())}/.well-known/openid-configuration`;
     const requireHttps = config.nodeEnv === "production";
     let res: Response;
     try {
@@ -1469,7 +1466,7 @@ export function oidcRoutes(opts: OidcRoutesOptions): Hono {
       }
       // For Google Workspace accounts (non-gmail domains), also enforce the Google hosted-domain (`hd`) claim.
       if (
-        stripTrailingSlashes(discovery.issuer) === "https://accounts.google.com" &&
+        stripTrailingSlashes(discovery.issuer.trim()) === "https://accounts.google.com" &&
         !config.allowedEmailDomains.includes("*")
       ) {
         const domain = email.split("@")[1]?.toLowerCase() ?? "";

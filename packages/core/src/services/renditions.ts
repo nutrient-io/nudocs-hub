@@ -151,7 +151,7 @@ export type RenditionResult = RenditionKey &
         /** True when the producer cut its output (RenditionOutput.truncated), kept with the row. */
         truncated: boolean;
       }
-    /** Another process is building it and `waitMs` ran out. Ask again later. */
+    /** Another builder holds the lease, or the producer is busy. Ask again later. */
     | { status: "pending"; renditionId: string }
     /** The last build failed; nothing is built again before `retryAfter`. */
     | {
@@ -787,45 +787,66 @@ async function buildInto(
     return null;
   };
 
-  // Nothing has left the hub yet: a failure here gives the lease up and costs no attempt.
-  let input: Uint8Array;
+  let started = false;
+  if (!opts.producer.withCapacity) return build(opts.producer.produce.bind(opts.producer));
+  // Queue metadata only. Release a claim that never starts, including on cancellation.
+  // The normal build path below rechecks access and lease ownership after any wait.
+  let result: RenditionResult | null | undefined;
   try {
-    // The store takes no signal (an S3 read may retry for minutes): a build cancelled at shutdown
-    // stops waiting for it and gives the lease up inside the drain.
-    input = await readOrStop(
-      deps.blobs.get({ namespace: orgId, sha256: source.sha256, size: source.size }),
-      opts.signal,
-    );
-    // Time passed since the opening check (the claim, a wait, reading the bytes). Before the
-    // bytes go to the producer: the reader still has access (a refusal is a denied item.get).
-    await caller.recheck();
-    // A build cancelled (the hub is stopping) before the call sends nothing and costs no attempt.
-    opts.signal?.throwIfAborted();
+    result = await opts.producer.withCapacity(build, opts.signal);
   } catch (err) {
-    await giveUp().catch(() => {});
+    if (!started) await giveUp().catch(() => {});
     throw err;
   }
-  // And the row is still this build's, and the item live; from here the lease is renewed on an
-  // interval until the build is recorded (keepLease).
-  if (!(await renewLease(db, rowId, leaseId, leaseMs))) return null;
-  const keeper = keepLease(db, rowId, leaseId, leaseMs);
-  try {
-    return await produceAndStore(
-      deps,
-      opts,
-      caller,
-      key,
-      source,
-      rowId,
-      leaseId,
-      input,
-      audit,
-      lost,
-      giveUp,
-      keeper,
-    );
-  } finally {
-    await keeper.stop();
+  if (result === undefined) {
+    await giveUp();
+    return { ...key, status: "pending", renditionId: rowId };
+  }
+  return result;
+
+  async function build(produce: RenditionProducer["produce"]) {
+    started = true;
+    // Nothing has left the hub yet: a failure here gives the lease up and costs no attempt.
+    let input: Uint8Array;
+    try {
+      // The store takes no signal (an S3 read may retry for minutes): a build cancelled at shutdown
+      // stops waiting for it and gives the lease up inside the drain.
+      input = await readOrStop(
+        deps.blobs.get({ namespace: orgId, sha256: source.sha256, size: source.size }),
+        opts.signal,
+      );
+      // Time passed since the opening check (the claim, a wait, reading the bytes). Before the
+      // bytes go to the producer: the reader still has access (a refusal is a denied item.get).
+      await caller.recheck();
+      // A build cancelled (the hub is stopping) before the call sends nothing and costs no attempt.
+      opts.signal?.throwIfAborted();
+    } catch (err) {
+      await giveUp().catch(() => {});
+      throw err;
+    }
+    // And the row is still this build's, and the item live; from here the lease is renewed on an
+    // interval until the build is recorded (keepLease).
+    if (!(await renewLease(db, rowId, leaseId, leaseMs))) return null;
+    const keeper = keepLease(db, rowId, leaseId, leaseMs);
+    try {
+      return await produceAndStore(
+        deps,
+        opts,
+        caller,
+        key,
+        source,
+        rowId,
+        leaseId,
+        input,
+        audit,
+        lost,
+        giveUp,
+        keeper,
+        produce,
+      );
+    } finally {
+      await keeper.stop();
+    }
   }
 }
 
@@ -845,6 +866,7 @@ async function produceAndStore(
   lost: () => Promise<null>,
   giveUp: () => Promise<unknown>,
   keeper: { state: { lost: boolean } },
+  produce: RenditionProducer["produce"],
 ): Promise<RenditionResult | null> {
   const { db } = deps;
   const { producer } = opts;
@@ -915,7 +937,7 @@ async function produceAndStore(
   }
   let output: RenditionOutput;
   try {
-    output = await producer.produce({
+    output = await produce({
       bytes: input,
       mediaType: source.mediaType,
       itemKind: source.item.kind,

@@ -291,5 +291,6 @@ export {
 } from "./services/working-copies.js";
 export * from "./slack/client.js";
 export * from "./slack/signature.js";
+export { stripTrailingSlashes } from "./url.js";
 export * from "./viewerstore/dws.js";
 export * from "./viewerstore/types.js";

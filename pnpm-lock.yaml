@@ -5,7 +5,6 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@modelcontextprotocol/client>cross-spawn': 7.1.1
   '@esbuild-kit/core-utils>esbuild': 0.28.2
 
 importers:
@@ -29,13 +28,13 @@ importers:
         version: 3.1161.0
       '@hono/node-server':
         specifier: ^2.1.13
-        version: 2.1.13(hono@4.13.16)
+        version: 2.1.13(hono@4.13.27)
       '@modelcontextprotocol/server':
         specifier: 2.4.0
         version: 2.4.0
       hono:
-        specifier: ^4.13.16
-        version: 4.13.16
+        specifier: ^4.13.27
+        version: 4.13.27
       jose:
         specifier: ^6.2.14
         version: 6.2.14
@@ -118,7 +117,7 @@ importers:
         version: link:../../apps/hub
       '@hono/node-server':
         specifier: ^2.1.13
-        version: 2.1.13(hono@4.13.16)
+        version: 2.1.13(hono@4.13.27)
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.5
@@ -1104,8 +1103,8 @@ packages:
     resolution: {integrity: sha512-FQN4MRfuJeHf7cBbBMJFXhKSDq+2kAArBlmRBvcvFE5BB1HZKXtSFASDhdlz9zOYwxh8lDdnvmMOe/+5cdoEdg==}
     engines: {node: '>= 0.8'}
 
-  cross-spawn@7.1.1:
-    resolution: {integrity: sha512-5C1f5EJPk6MZcJQRmWrfv8T5Vo+9H/OIZTOJdrTAZlmQDeMdmZxMQD6IHJMkvmF253SajbDvJ8UHJy3xjj9tyA==}
+  cross-spawn@7.1.2:
+    resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
     engines: {node: '>= 8'}
 
   cssstyle@4.6.0:
@@ -1346,8 +1345,8 @@ packages:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
     engines: {node: '>= 0.4'}
 
-  hono@4.13.16:
-    resolution: {integrity: sha512-AOLOEhvrV+iH92xXCnFr/5+3KjPKcI3xP63XJtX5spAnkznPdHijlIsUTpi7/9EhWqrTCekw5c5zh1K+YsVw7A==}
+  hono@4.13.27:
+    resolution: {integrity: sha512-5C6wX4P3eIpQpE7bLNu5ED904q9OrKPP4DkXBlu/PAW20332ttTi/bbZF9j5PC60g7jkSxe6BOzkB6XLciq2mQ==}
     engines: {node: '>=16.9.0'}
 
   html-encoding-sniffer@4.0.0:
@@ -2232,9 +2231,9 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@hono/node-server@2.1.13(hono@4.13.16)':
+  '@hono/node-server@2.1.13(hono@4.13.27)':
     dependencies:
-      hono: 4.13.16
+      hono: 4.13.27
 
   '@internationalized/date@3.12.4':
     dependencies:
@@ -2260,7 +2259,7 @@ snapshots:
   '@modelcontextprotocol/client@2.4.0':
     dependencies:
       '@modelcontextprotocol/core': 2.4.0
-      cross-spawn: 7.1.1
+      cross-spawn: 7.1.2
       eventsource: 3.0.7
       eventsource-parser: 3.1.1
       jose: 6.2.14
@@ -2541,7 +2540,7 @@ snapshots:
       delayed-stream: 1.0.0
     optional: true
 
-  cross-spawn@7.1.1:
+  cross-spawn@7.1.2:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
@@ -2761,7 +2760,7 @@ snapshots:
       function-bind: 1.1.2
     optional: true
 
-  hono@4.13.16: {}
+  hono@4.13.27: {}
 
   html-encoding-sniffer@4.0.0:
     dependencies:

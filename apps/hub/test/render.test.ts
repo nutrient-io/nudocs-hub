@@ -1,7 +1,9 @@
 // Slice 4b: the sandbox render endpoint, the owner's interactive opt-in, and the item JSON
 // the web app reads. Security properties 1, 2, 3 and 6 of the slice brief live here.
 
-import { describe, expect, it } from "vitest";
+import { createAgentToken, revokeAgentToken } from "@artifact-hub/core";
+import { describe, expect, it, vi } from "vitest";
+import * as renderer from "../src/render-html.js";
 import {
   agentFor,
   email,
@@ -293,12 +295,91 @@ describe("render: access and audit", () => {
     expect(after.html).not.toContain("second text");
   });
 
+  it("discards interactive output when the owner turns it off during the read", async () => {
+    const hub = makeHub(t.db);
+    const owner = session(email("mode-change"));
+    const pub = await publish(hub, owner, "<p>Private text</p>", "confidential");
+    expect((await setMode(hub, pub.item.id, true, owner)).status).toBe(200);
+    const read = hub.blobs.get.bind(hub.blobs);
+    hub.blobs.get = async (ref) => {
+      const bytes = await read(ref);
+      hub.blobs.get = read;
+      expect((await setMode(hub, pub.item.id, false, owner)).status).toBe(200);
+      return bytes;
+    };
+    const res = await render(hub, pub.item.id, "current", owner);
+    expect(res.status).toBe(409);
+    expect(await res.text()).not.toContain("Private text");
+    const opens = (await audit(pub.item.id)).filter((r) => r.action === "item.open");
+    expect(opens.map((r) => [r.outcome, r.reason])).toEqual([["denied", "render_changed"]]);
+  });
+
+  it("withholds the prepared document if the agent token is revoked during the read", async () => {
+    const hub = makeHub(t.db, { FEATURE_AGENT_TOKENS: "1" });
+    const owner = email("render-token");
+    const pub = await publish(hub, session(owner), "<p>Private text</p>");
+    const user = { kind: "user" as const, userId: await userId(owner) };
+    const token = await createAgentToken(t.db, user, {
+      name: "render-reader",
+      kind: "delegated",
+      scopes: ["read"],
+      resource: "cli",
+    });
+    const read = hub.blobs.get.bind(hub.blobs);
+    hub.blobs.get = async (ref) => {
+      const bytes = await read(ref);
+      hub.blobs.get = read;
+      await revokeAgentToken(t.db, user, token.tokenId);
+      return bytes;
+    };
+    const res = await hub.app.request(`/api/cli/items/${pub.item.id}/versions/current/render`, {
+      headers: { Authorization: `Bearer ${token.rawToken}` },
+    });
+    expect(res.status).toBe(403);
+    expect(await res.text()).not.toContain("Private text");
+    const opens = (await audit(pub.item.id)).filter((r) => r.action === "item.open");
+    expect(opens.map((r) => [r.outcome, r.reason])).toEqual([["denied", "token_revoked"]]);
+  });
+
+  it("returns retryable 503 and audits temporary preview failures separately from static refusal", async () => {
+    const log = { warn: vi.fn(), error: vi.fn() };
+    const hub = makeHub(t.db, {}, { log });
+    const owner = session(email("busy-reader"));
+    for (const dataClass of ["confidential", "working"] as const) {
+      const pub = await publish(hub, owner, "<p>Private text</p>", dataClass);
+      const fail = vi
+        .spyOn(renderer, "prepareHubHtml")
+        .mockRejectedValueOnce(new renderer.HtmlRenderError("busy"));
+      log.warn.mockClear();
+      try {
+        const res = await render(hub, pub.item.id, "current", owner);
+        expect(res.status).toBe(503);
+        expect(res.headers.get("retry-after")).toBe("5");
+        expect(res.headers.get("cache-control")).toBe("no-store");
+        expect(await res.json()).toEqual({
+          error: {
+            code: "unavailable",
+            message: "HTML preview temporarily unavailable. Try again in a moment.",
+          },
+        });
+        expect(log.warn.mock.calls).toEqual([["hub: HTML preview unavailable (busy)"]]);
+        expect(log.error).not.toHaveBeenCalled();
+        const opens = (await audit(pub.item.id)).filter((r) => r.action === "item.open");
+        expect(opens.map((r) => [r.outcome, r.reason])).toEqual([["denied", "render_unavailable"]]);
+      } finally {
+        fail.mockRestore();
+      }
+      await renderOk(hub, pub.item.id, "current", owner);
+    }
+  });
+
   it("a document static mode refuses gets 422, a denied item.open row and no allowed one", async () => {
     const hub = makeHub(t.db);
     const owner = email("owner");
     const pub = await publish(hub, session(owner), "<plaintext>x", "confidential");
     const res = await render(hub, pub.item.id, "current", session(owner));
     expect(res.status).toBe(422);
+    expect(res.headers.has("retry-after")).toBe(false);
     expect(await res.json()).toEqual({
       error: { code: "cannot_render_static", message: "this artifact cannot be displayed in static mode" },
     });

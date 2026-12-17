@@ -10,6 +10,39 @@ and NuDocs Hub follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-17 - Availability and reliability
+
+**Upgrade promptly if you run Hub 0.1.0–0.1.2.** This update addresses service availability. No database migration or CLI update is required. The 0.1.0 CLI remains compatible.
+
+### Security
+
+- A reader requesting Markdown for a complex HTML document could delay unrelated requests. Hub now runs local conversions in dedicated workers with time and memory limits.
+- After someone published a complex HTML document, opening it could stall the Hub for other users. This affected signed-in readers and people with guest links. A separate worker now prepares previews. Hub rechecks access before returning the result.
+- On deployments using OIDC or development authentication, repeated requests to the OAuth broker could keep the server busy before sign-in. Hub now validates resource indicators in a single pass and rejects values longer than 2,048 characters.
+
+### Maintenance
+
+- Normalize trailing slashes in OIDC and Slack endpoint settings in a single pass.
+- Harden the sandbox test server and strengthen the browser checks for inline scripts and event handlers.
+- Preserve literal backslashes in sandbox reports and test Markdown table conversion with escaped separators.
+- Validate colors and safely embed data in the standalone roadmap. On narrow screens, the details panel now sits below the cards so they remain selectable.
+
+### Operational changes
+
+- Local Markdown conversion runs in up to two workers per Hub process. Up to 64 requests can wait for capacity for up to 60 seconds before loading a document. The CLI can stop waiting while conversion is still pending. Retry the same version later. The five-second conversion deadline excludes time spent waiting for a worker or reading and saving data.
+- A conversion timeout may delay another attempt, initially by one minute and up to six hours. Documents exceeding 8,192 nested or unclosed elements can be refused for 24 hours. The original file remains available. Existing cached Markdown stays valid.
+- Each Hub process prepares one HTML preview at a time in a separate worker. Small pages may take slightly longer to open. Up to 64 requests can wait for up to 15 seconds, subject to a shared input limit. Preparation has a separate 10-second deadline and a 320 MiB worker old-generation heap limit.
+- When many people open documents at once, some readers may need to retry. Signed-in readers see “Preview temporarily unavailable” and can try again. Guest pages keep the original download permissions. The preview API returns HTTP 503 with a retry hint for temporary failures and HTTP 422 when static rendering refuses the document for safety.
+- HTML preparation limits the parser to 1,024 open elements. Static mode refuses deeper pages. Interactive mode retains the sandbox and skips the optional rewrite for in-page scrolling on those pages. Fixed duplicate edits to links in malformed HTML.
+- Use Node.js 22.24.0 or later for source installations. Start with at least 1 CPU and 1 GiB of memory for the Hub container, excluding the database and object storage. Concurrent large conversions can time out on smaller instances. Measure your own workload and allow additional resources as needed.
+
+### Upgrade and rollback
+
+1. Back up your database, document storage and settings together. Record the previous full image reference and digest.
+2. For Compose, set `NUDOCS_HUB_IMAGE=ghcr.io/nutrient-io/nudocs-hub-oss:0.1.3` in the environment used by your deployment. Clear conflicting shell overrides. Pull and recreate the Hub service with the same volumes, even if you previously used `latest`. The original 0.1.0 Compose files require the explicit public image override.
+3. For source builds, rebuild from `v0.1.3`. For offline installs, verify the release archive against the attached SHA-256 checksum before importing it into your registry.
+4. Check health, sign-in, an existing item and Markdown conversion. For an emergency rollback, restore the recorded full image reference or `ghcr.io/nutrient-io/nudocs-hub-oss:0.1.2` with the same data. This restores the earlier availability risks.
+
 ## [0.1.2] - Development server security and release fixes
 
 ### Security

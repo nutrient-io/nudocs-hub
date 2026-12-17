@@ -7,7 +7,8 @@
 //
 // Parsed with scripting disabled so that <noscript> content is treated as live markup.
 
-import { type DefaultTreeAdapterMap, defaultTreeAdapter, parse, serialize } from "parse5";
+import { type DefaultTreeAdapterMap, defaultTreeAdapter, serialize } from "parse5";
+import { parseHtml } from "./parse-html.js";
 
 type ChildNode = DefaultTreeAdapterMap["childNode"];
 type Template = DefaultTreeAdapterMap["template"];
@@ -194,7 +195,7 @@ export function sanitisePass(
     unwrapNoscript: options.unwrapNoscript ?? false,
     linkActivation: options.linkActivation ?? false,
   };
-  const doc = parse(html, { scriptingEnabled: false });
+  const doc = parseHtml(html, { scriptingEnabled: false });
   const report = sanitiseTree(doc, o);
   return { html: serialize(doc), report };
 }

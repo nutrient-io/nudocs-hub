@@ -13,6 +13,7 @@
 // The output is untrusted text written by whoever published the page. It is capped at
 // `maxOutputBytes`; a longer rendering is cut at a line and ends with a note that says so.
 
+import { Worker } from "node:worker_threads";
 import type {
   RenditionInput,
   RenditionKind,
@@ -28,6 +29,18 @@ export const HTML_MARKDOWN_PRODUCER_VERSION = "3";
 export const HTML_MARKDOWN_MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
 /** The parsed tree is at most this deep (parseHtml), which bounds the renderer's recursion. */
 const MAX_DEPTH = 200;
+/** Frames beyond MAX_DEPTH still track hidden text and matching end tags. */
+const MAX_OPEN_TAGS = 8192;
+/** Bound CPU and retained input per process, including simultaneous builds of different items. */
+const MAX_WORKERS = 2;
+const MAX_WAITING = 64;
+const QUEUE_WAIT_MS = 60_000;
+// The store waits before reading any bytes. Direct produce() callers already have
+// their inputs, so bound the total backing storage those queued calls can retain.
+const MAX_QUEUED_BYTES = 64 * 1024 * 1024;
+let queuedBytes = 0;
+let activeWorkers = 0;
+const waiting = new Set<() => void>();
 /** Quotes and lists nested deeper than this add no further prefix or indent. */
 const MAX_NESTING = 10;
 /** The widest table written; further cells join the last column. */
@@ -39,12 +52,15 @@ const MAX_ROWSPAN = 1000;
 
 export interface HtmlMarkdownOptions {
   maxOutputBytes?: number;
+  /** Bounds worker startup and conversion after admission. Defaults to five seconds. */
+  timeoutMs?: number;
 }
 
 export class HtmlMarkdownProducer implements RenditionProducer {
   readonly producer = HTML_MARKDOWN_PRODUCER;
   readonly producerVersion = HTML_MARKDOWN_PRODUCER_VERSION;
   readonly #maxOutputBytes: number;
+  readonly #timeoutMs: number;
 
   constructor(opts: HtmlMarkdownOptions = {}) {
     const max = opts.maxOutputBytes ?? HTML_MARKDOWN_MAX_OUTPUT_BYTES;
@@ -52,6 +68,10 @@ export class HtmlMarkdownProducer implements RenditionProducer {
       throw new TypeError("HtmlMarkdownProducer: maxOutputBytes must be an integer of at least 256");
     }
     this.#maxOutputBytes = max;
+    this.#timeoutMs = opts.timeoutMs ?? 5000;
+    if (!Number.isInteger(this.#timeoutMs) || this.#timeoutMs < 1 || this.#timeoutMs > 2_147_483_647) {
+      throw new TypeError("HtmlMarkdownProducer: invalid timeoutMs");
+    }
   }
 
   supports(itemKind: RenditionSourceKind, kind: RenditionKind): boolean {
@@ -59,16 +79,109 @@ export class HtmlMarkdownProducer implements RenditionProducer {
   }
 
   async produce(input: RenditionInput): Promise<RenditionOutput> {
-    const html = new TextDecoder("utf-8", { fatal: false }).decode(input.bytes);
-    const { markdown: full, tableCut: cutTable } = convertHtml(html);
-    const markdown = capUtf8(full, this.#maxOutputBytes);
-    return {
-      bytes: new TextEncoder().encode(markdown),
-      mediaType: "text/markdown; charset=utf-8",
-      ...(markdown !== full || cutTable ? { truncated: true } : {}),
-    };
+    const result = await this.#admit(() => this.#convert(input), input.signal, input.bytes.buffer.byteLength);
+    if (!result) throw new Error("HTML conversion busy");
+    return result;
+  }
+
+  withCapacity<T>(build: (produce: RenditionProducer["produce"]) => Promise<T>, signal?: AbortSignal) {
+    return this.#admit(() => build((input) => this.#convert(input)), signal, 0);
+  }
+
+  async #admit<T>(
+    run: () => Promise<T>,
+    signal: AbortSignal | undefined,
+    size: number,
+  ): Promise<T | undefined> {
+    signal?.throwIfAborted();
+    if (!(await acquireWorker(signal, size))) return undefined;
+    try {
+      signal?.throwIfAborted();
+      return await run();
+    } finally {
+      const next = waiting.values().next().value;
+      if (next) next();
+      else activeWorkers--;
+    }
+  }
+
+  async #convert(input: RenditionInput): Promise<RenditionOutput> {
+    input.signal?.throwIfAborted();
+    const deadline = AbortSignal.timeout(this.#timeoutMs);
+    const signal = input.signal ? AbortSignal.any([input.signal, deadline]) : deadline;
+    let worker: Worker | undefined;
+    try {
+      signal.throwIfAborted();
+      // Node's built-in type stripping loads this converter in the worker without inheriting
+      // the host's loader or test runner. The worker receives only the document and its cap.
+      worker = new Worker(new URL("./html-markdown-worker.mjs", import.meta.url), {
+        execArgv: ["--experimental-strip-types"],
+        env: {},
+        resourceLimits: { maxOldGenerationSizeMb: 256 },
+        workerData: { bytes: input.bytes, maxOutputBytes: this.#maxOutputBytes },
+      });
+      const result = await workerResult(worker, signal);
+      if (result === null) {
+        // The same document will exceed the nesting budget on every attempt. Use the store's
+        // longer rejection backoff. Timeout and startup errors are transient instead.
+        const { RenditionProducerError } = await import("./types.js");
+        throw new RenditionProducerError(this.producer, "rejected", null, "HTML nesting limit exceeded");
+      }
+      return result;
+    } finally {
+      // Hold the slot until termination finishes even on timeout or shutdown.
+      await worker?.terminate();
+    }
   }
 }
+
+/** Pass an existing slot directly to the next waiter, or fail promptly when the queue is full. */
+async function acquireWorker(signal: AbortSignal | undefined, size: number): Promise<boolean> {
+  if (activeWorkers < MAX_WORKERS) {
+    activeWorkers++;
+    return true;
+  }
+  if (waiting.size >= MAX_WAITING || queuedBytes + size > MAX_QUEUED_BYTES) return false;
+  queuedBytes += size;
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      waiting.delete(ready);
+      queuedBytes -= size;
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", cancel);
+    };
+    const ready = () => {
+      cleanup();
+      resolve(true);
+    };
+    const cancel = () => {
+      cleanup();
+      reject(signal?.reason);
+    };
+    const timer = setTimeout(() => {
+      cleanup();
+      resolve(false);
+    }, QUEUE_WAIT_MS);
+    signal?.addEventListener("abort", cancel, { once: true });
+    waiting.add(ready);
+  });
+}
+
+function workerResult(worker: Worker, signal: AbortSignal): Promise<RenditionOutput | null> {
+  return new Promise<RenditionOutput | null>((resolve, reject) => {
+    const failed = () => reject(new Error("HTML conversion worker failed"));
+    const cancel = () => reject(signal.reason);
+    worker.once("message", resolve);
+    worker.once("error", failed);
+    worker.once("exit", () => {
+      signal.removeEventListener("abort", cancel);
+      failed(); // No effect if the worker already sent its answer.
+    });
+    signal.addEventListener("abort", cancel, { once: true });
+  });
+}
+
+export class HtmlNestingLimit extends Error {}
 
 // ---- Parsing ----
 
@@ -189,8 +302,11 @@ export function parseHtml(html: string): El {
   // `barrier`: a dropped or hidden element, which an implied end tag (a <div> closing an open <p>,
   // say) never closes, so later content inside it is never moved out of it. A template is a
   // barrier for explicit end tags too, as its content is a fragment of its own in a browser.
-  type Frame = { tag: string; attach: El; skip: boolean; barrier: boolean };
-  const stack: Frame[] = [{ tag: "#root", attach: root, skip: false, barrier: false }];
+  // Index the last open frame for each name. Popping restores the preceding index, so
+  // implicit ends and missing end tags never scan an entire ancestor chain.
+  const open = new Map<string, number>();
+  type Frame = { tag: string; attach: El; skip: boolean; barrier: number; previous: number };
+  const stack: Frame[] = [{ tag: "#root", attach: root, skip: false, barrier: 0, previous: 0 }];
   const top = () => stack[stack.length - 1] as Frame;
   const add = (node: Node) => {
     // Visible text ends an open head too (whitespace does not).
@@ -200,19 +316,18 @@ export function parseHtml(html: string): El {
   };
   /** Ends an open head before body content, unless inside the head's noscript (head fallback). */
   const endHeadForContent = () => {
-    if (!stack.some((f) => f.tag === "head")) return;
-    if (stack.some((f) => f.tag === "noscript")) return;
+    if (!open.has("head") || open.has("noscript")) return;
     closeTo(["head"], [], false);
   };
   const closeTo = (tags: readonly string[], stopAt: readonly string[], implied = true) => {
-    for (let i = stack.length - 1; i > 0; i--) {
-      const f = stack[i] as Frame;
-      const t = f.tag;
-      if (tags.includes(t)) {
-        stack.length = i;
-        return;
-      }
-      if (stopAt.includes(t) || t === "template" || (implied && f.barrier)) return;
+    let index = 0;
+    for (const tag of tags) index = Math.max(index, open.get(tag) ?? 0);
+    if (!index || (implied && top().barrier > index) || (open.get("template") ?? 0) > index) return;
+    for (const tag of stopAt) if ((open.get(tag) ?? 0) > index) return;
+    while (stack.length > index) {
+      const f = stack.pop() as Frame;
+      if (f.previous) open.set(f.tag, f.previous);
+      else open.delete(f.tag);
     }
   };
   let i = 0;
@@ -272,15 +387,9 @@ export function parseHtml(html: string): El {
     const skip = parent.skip || (tooDeep && (DROPPED.has(tag) || isHidden(el)));
     // Too deep: the element itself is not kept; its content goes where its parent's goes.
     if (!skip && !tooDeep) parent.attach.children.push(el);
-    const frame: Frame = {
-      tag,
-      attach: tooDeep ? parent.attach : el,
-      skip,
-      barrier: DROPPED.has(tag) || isHidden(el),
-    };
     // A head's noscript is raw text, as in a browser with scripting on: a tag-like fallback in it
     // (a literal <style>) is not parsed. It is dropped with the head.
-    const headNoscript = tag === "noscript" && stack.some((f) => f.tag === "head");
+    const headNoscript = tag === "noscript" && open.has("head");
     if (RAW_TEXT.has(tag) || headNoscript) {
       const close = tag === "plaintext" ? -1 : rawTextEnd(html, tag, i);
       const text = html.slice(i, close < 0 ? n : close);
@@ -294,7 +403,18 @@ export function parseHtml(html: string): El {
       i = gt < 0 ? n : gt + 1;
       continue;
     }
-    if (!VOID.has(tag) && !selfClosing) stack.push(frame);
+    if (!VOID.has(tag) && !selfClosing) {
+      if (stack.length > MAX_OPEN_TAGS) throw new HtmlNestingLimit("HTML nesting limit exceeded");
+      const previous = open.get(tag) ?? 0;
+      open.set(tag, stack.length);
+      stack.push({
+        tag,
+        attach: tooDeep ? parent.attach : el,
+        skip,
+        barrier: DROPPED.has(tag) || isHidden(el) ? stack.length : parent.barrier,
+        previous,
+      });
+    }
   }
   return root;
 }
@@ -760,7 +880,8 @@ function blocksOf(nodes: readonly Node[], depth: number): string[] {
   let inline: Node[] = [];
   const flush = () => {
     const text = inlineOf(inline, depth).trim();
-    if (text) blocks.push(text.replace(/[ \t]*\n[ \t]*/g, "\n"));
+    if (text)
+      blocks.push(text.replace(/[ \t\n]+/g, (run) => (run.includes("\n") ? run.replace(/[ \t]/g, "") : run)));
     inline = [];
   };
   for (const node of nodes) {
@@ -875,7 +996,7 @@ function tableOf(el: El, depth: number): string {
           if (cell.tag === "td") header = false;
           const text = blocksOf(cell.children.map(flattenTables), depth)
             .join(" ")
-            .replace(/\s*\n\s*/g, " ")
+            .replace(/\s+/g, (run) => (run.includes("\n") ? " " : run))
             .replace(/\|/g, "\\|")
             .trim();
           skipCovered();
@@ -953,7 +1074,7 @@ function fenced(pre: El): string {
   const code = pre.children.find((c): c is El => typeof c !== "string" && c.tag === "code");
   const cls = code?.attrs.get("class") ?? pre.attrs.get("class") ?? "";
   const lang = /(?:^|\s)lang(?:uage)?-([A-Za-z0-9_+-]{1,30})/.exec(cls)?.[1] ?? "";
-  const text = rawTextOf(pre).replace(/^\n/, "").replace(/\s+$/, "");
+  const text = rawTextOf(pre).replace(/^\n/, "").trimEnd();
   const fence = "`".repeat(Math.max(2, longestBacktickRun(text)) + 1);
   return `${fence}${lang}\n${text}\n${fence}`;
 }

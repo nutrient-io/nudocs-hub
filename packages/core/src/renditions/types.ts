@@ -60,6 +60,15 @@ export interface RenditionProducer {
    */
   supports(itemKind: RenditionSourceKind, kind: RenditionKind): boolean;
   /**
+   * Optional local capacity gate. Run the build with an admitted producer, or return
+   * undefined without calling the build when busy. This lets the store wait before
+   * fetching the original bytes, without charging an attempt or backing off.
+   */
+  withCapacity?<T>(
+    build: (produce: RenditionProducer["produce"]) => Promise<T>,
+    signal?: AbortSignal,
+  ): Promise<T | undefined>;
+  /**
    * Makes the rendition. Called with no transaction and no database connection held. Throws
    * RenditionProducerError (or ViewerProviderError, from a DWS client shared with the viewer)
    * when it fails; any other error is treated as `unavailable`. Every call may be metered, so

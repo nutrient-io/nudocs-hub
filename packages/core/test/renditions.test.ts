@@ -12,6 +12,7 @@ import {
   createAgentToken,
   deleteItem,
   getOrBuildRendition,
+  HtmlMarkdownProducer,
   MemoryBlobStore,
   NotFoundError,
   publishItem,
@@ -180,6 +181,78 @@ const within = <T>(ms: number, p: Promise<T>): Promise<T | typeof TIMED_OUT> =>
   Promise.race([p, new Promise<typeof TIMED_OUT>((r) => setTimeout(() => r(TIMED_OUT), ms))]);
 
 describe("getOrBuildRendition", () => {
+  it("preserves the admission error when releasing the unused lease also fails", async () => {
+    const { w, deps, item } = await setup();
+    const admission = new Error("capacity wait cancelled");
+    const producer = new HtmlMarkdownProducer();
+    producer.withCapacity = async () => {
+      throw admission;
+    };
+    let attempted = false;
+    const db = spyDb(deps.db, (statement) => {
+      if (statement.includes("UPDATE renditions SET lease_id = NULL")) {
+        attempted = true;
+        throw new Error("lease cleanup unavailable");
+      }
+    });
+    await expect(
+      getOrBuildRendition({ ...deps, db }, w.alice, item.id, null, options(producer)),
+    ).rejects.toBe(admission);
+    expect(attempted).toBe(true);
+  });
+
+  it("returns pending on local saturation before reading the blob and leaves no failure or backoff", async () => {
+    const blobs = new HookedBlobs();
+    const { w, deps, item, version } = await setup(["alice"], blobs);
+    let reads = 0;
+    blobs.beforeGet = async () => {
+      reads++;
+    };
+    const producer = new HtmlMarkdownProducer();
+    const get = () => getOrBuildRendition(deps, w.alice, item.id, null, options(producer));
+    let release = () => {};
+    const hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // Simulate a full local process without creating 66 workers.
+    const occupied = Array.from({ length: 66 }, () => producer.withCapacity(() => hold));
+    try {
+      expect(await get()).toMatchObject({ status: "pending" });
+      expect(reads).toBe(0);
+      expect((await rows(version.id))[0]).toMatchObject({
+        status: "pending",
+        lease_id: null,
+        lease_until: null,
+        attempts: 0,
+        retry_after: null,
+        last_error: null,
+      });
+      expect(await builds(item.id)).toEqual([]);
+    } finally {
+      release();
+      await Promise.all(occupied);
+    }
+    expect(text(ready(await get()).bytes)).toBe("rendered\n");
+  });
+
+  it("converts 40 first reads through the store without turning busy periods into failures", async () => {
+    const w = await makeOrg(t.db, ["alice"]);
+    const deps = memoryDeps(t.db);
+    const items = [];
+    for (let i = 0; i < 40; i++) {
+      const { item } = await publishItem(deps, w.alice, {
+        kind: "html",
+        title: `Report ${i}`,
+        bytes: bytes(`<p>Report ${i}</p>`),
+        mediaType: "text/html",
+      });
+      items.push(item.id);
+    }
+    const opts = options(new HtmlMarkdownProducer());
+    const reports = await Promise.all(items.map((id) => getOrBuildRendition(deps, w.alice, id, null, opts)));
+    for (const [i, report] of reports.entries()) expect(text(ready(report).bytes)).toBe(`Report ${i}\n`);
+  });
+
   it("builds on the first read, stores the output as a blob, and serves it from the store after that", async () => {
     const { w, deps, item, version } = await setup();
     const producer = new FakeProducer("fake_ready");

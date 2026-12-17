@@ -79,6 +79,8 @@ const CONSENT_TTL_SECONDS = 600;
 const AUTH_CODE_TTL_SECONDS = 120;
 const TOKEN_TTL_SECONDS = 86_400; // 24h; persisted expiry matches reported expires_in and CLI validation bounds
 const MAX_OAUTH_BODY_BYTES = 16 * 1024;
+// Resource indicators can only name one of three short paths on this Hub.
+const MAX_RESOURCE_LENGTH = 2048;
 const MAX_REDIRECT_URI_LENGTH = 512;
 const MAX_ENCODED_REDIRECT_URI_BYTES = 2048;
 const MAX_CLIENT_ID_BYTES = 8192;
@@ -223,9 +225,12 @@ function resolveOAuthResource(
   appOrigin: string,
 ): { ok: true; resource: TokenResource | null } | { ok: false } {
   if (raw === undefined) return { ok: true, resource: null };
+  if (raw.length > MAX_RESOURCE_LENGTH) return { ok: false };
   const trimmed = raw.trim();
   if (trimmed === "") return { ok: false };
-  const normalized = trimmed.replace(/\/+$/, "");
+  let end = trimmed.length;
+  while (end > 0 && trimmed[end - 1] === "/") end--;
+  const normalized = trimmed.slice(0, end);
   if (normalized === `${appOrigin}/mcp`) return { ok: true, resource: "mcp" };
   if (normalized === `${appOrigin}/api/cli` || normalized === `${appOrigin}/api/cli/me`) {
     return { ok: true, resource: "cli" };
@@ -524,7 +529,6 @@ export function oauthBrokerRoutes(opts: OAuthBrokerOptions): Hono {
       );
     }
     const scopes = parseScopes(scopeValues?.[0]);
-    const resourceRes = resolveOAuthResource(resourceValues?.[0], config.appOrigin);
 
     const client = decodeClient(clientId);
     if (!client || !redirectUri || !client.redirect_uris.includes(redirectUri)) {
@@ -555,6 +559,7 @@ export function oauthBrokerRoutes(opts: OAuthBrokerOptions): Hono {
         400,
       );
     }
+    const resourceRes = resolveOAuthResource(resourceValues?.[0], config.appOrigin);
     if (!resourceRes.ok) {
       return c.json({ error: "invalid_target", error_description: "unknown OAuth resource indicator" }, 400);
     }

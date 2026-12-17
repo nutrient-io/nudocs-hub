@@ -24,12 +24,19 @@ const here = dirname(fileURLToPath(import.meta.url));
 /** No <script> without src, and no inline event-handler attribute. */
 function inlineScriptProblems(html: string): string[] {
   const problems: string[] = [];
-  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
-    if (!/\bsrc\s*=/.test(m[1] ?? "") || (m[2] ?? "").trim() !== "")
-      problems.push(`inline script: ${m[0].slice(0, 80)}`);
+  let hasScriptUrl = /javascript:/i.test(html);
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  for (const script of doc.querySelectorAll("script")) {
+    if (!script.getAttribute("src")?.trim() || script.textContent?.trim())
+      problems.push(`inline script: ${script.outerHTML.slice(0, 80)}`);
   }
-  for (const m of html.matchAll(/<[a-z][^>]*\s(on[a-z]+)\s*=/gi)) problems.push(`inline handler: ${m[1]}`);
-  if (/javascript:/i.test(html)) problems.push("javascript: URL");
+  for (const el of doc.querySelectorAll("*")) {
+    for (const { name, value } of el.attributes) {
+      if (/^on[a-z]+$/i.test(name)) problems.push(`inline handler: ${name}`);
+      if (/javascript:/i.test(value)) hasScriptUrl = true;
+    }
+  }
+  if (hasScriptUrl) problems.push("javascript: URL");
   return problems;
 }
 
@@ -39,9 +46,19 @@ test("9. the built index.html has no inline script; every screen runs under the 
   person,
   watch,
 }) => {
+  // Exercise the checker against noncanonical script tags, handlers and decoded URLs.
+  const markup =
+    '<SCRIPT>sample()</SCRIPT ><script data-src="x"></script><a ONCLICK="f()" href="javascript&#58;f()">x</a>';
+  expect(await page.evaluate(inlineScriptProblems, markup)).toEqual([
+    expect.stringContaining("inline script:"),
+    expect.stringContaining("inline script:"),
+    "inline handler: onclick",
+    "javascript: URL",
+  ]);
+
   // The build output on disk, and the page as the hub serves it (with the injected config meta).
   const built = readFileSync(join(here, "..", "dist", "index.html"), "utf8");
-  expect(inlineScriptProblems(built)).toEqual([]);
+  expect(await page.evaluate(inlineScriptProblems, built)).toEqual([]);
   expect(built).toMatch(/<script type="module" crossorigin src="\/assets\/index-[\w-]+\.js"><\/script>/);
 
   // Signed out: the sign-in screen, served with the real CSP.
@@ -51,7 +68,7 @@ test("9. the built index.html has no inline script; every screen runs under the 
   expect(csp).toContain("connect-src 'self';");
   expect(csp).toContain(`frame-src 'self' http://*.hubcontent.localhost:${PORT};`);
   expect(csp).not.toMatch(/unsafe-eval|script-src[^;]*unsafe-inline/);
-  expect(inlineScriptProblems((await first?.text()) ?? "")).toEqual([]);
+  expect(await page.evaluate(inlineScriptProblems, (await first?.text()) ?? "")).toEqual([]);
   await expect(page.getByRole("heading", { name: "Sign in to NuDocs Hub" })).toBeVisible();
 
   // Signed in: every screen.

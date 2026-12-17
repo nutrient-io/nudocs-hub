@@ -1,11 +1,12 @@
 // The exact artifact document string handed to the shim, per render mode.
 
-import { defaultTreeAdapter, parse, serialize } from "parse5";
+import { defaultTreeAdapter, serialize } from "parse5";
 import { bridgePageScript } from "./bridge-page.js";
 import { COMMENT_PAGE_SCRIPT, COMMENT_PAGE_SCRIPT_HASH } from "./comment-page.js";
 import { INTERACTIVE_ARTIFACT_CSP, STATIC_ARTIFACT_CSP } from "./csp.js";
 import { localFragmentLinks } from "./fragment-links.js";
 import type { RenderMode } from "./modes.js";
+import { HtmlNestingLimit, parseHtml } from "./parse-html.js";
 import {
   emptyReport,
   type SanitisePassFn,
@@ -107,7 +108,7 @@ function prepareInteractive(
 
 /** Insert the static CSP as the first child of <head>, ahead of anything that could fetch. */
 function withStaticCsp(sanitised: string, csp: string, commentAnchors: boolean): string {
-  const doc = parse(sanitised, { scriptingEnabled: false });
+  const doc = parseHtml(sanitised, { scriptingEnabled: false });
   const htmlEl = doc.childNodes.find((n) => "tagName" in n && n.tagName === "html");
   const head =
     htmlEl && "childNodes" in htmlEl
@@ -157,7 +158,7 @@ function prepareStatic(
   };
   const pass: SanitisePassFn = t.sanitisePass ?? ((h) => sanitisePass(h, options));
   const { html: clean, report } = sanitiseStatic(html, options, pass);
-  if (commentAnchors && serialize(parse(clean, { scriptingEnabled: true })) !== clean) {
+  if (commentAnchors && serialize(parseHtml(clean, { scriptingEnabled: true })) !== clean) {
     throw new StaticSanitiseError("sanitised output differs when parsed with the geometry helper enabled");
   }
   return { html: withStaticCsp(clean, csp, commentAnchors), report };
@@ -183,19 +184,24 @@ export function prepareArtifactHtml(
   const bridge = bridgeValues(options);
   const commentAnchors = options.commentAnchors === true;
   if (options.mode === "interactive") {
-    return {
-      mode: "interactive",
-      html: localFragmentLinks(prepareInteractive(html, unsafeTestOverrides, bridge, commentAnchors), true),
-      report: emptyReport(),
-    };
+    const wrapped = prepareInteractive(html, unsafeTestOverrides, bridge, commentAnchors);
+    try {
+      return { mode: "interactive", html: localFragmentLinks(wrapped, true), report: emptyReport() };
+    } catch (err) {
+      // Only the optional scroll-link rewrite can be skipped. Keep the entire CSP wrapper.
+      if (!(err instanceof HtmlNestingLimit)) throw err;
+      return { mode: "interactive", html: wrapped, report: emptyReport() };
+    }
   }
   if (options.mode === "static") {
-    const r = prepareStatic(html, unsafeTestOverrides, commentAnchors);
-    return {
-      mode: "static",
-      html: localFragmentLinks(r.html, commentAnchors),
-      report: r.report,
-    };
+    try {
+      const r = prepareStatic(html, unsafeTestOverrides, commentAnchors);
+      return { mode: "static", html: localFragmentLinks(r.html, commentAnchors), report: r.report };
+    } catch (err) {
+      // The post-sanitisation passes must fail closed just like sanitiseStatic.
+      if (err instanceof HtmlNestingLimit) throw new StaticSanitiseError(err.message);
+      throw err;
+    }
   }
   throw new Error(`unknown render mode: ${String(options.mode)}`);
 }

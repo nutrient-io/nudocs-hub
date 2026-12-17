@@ -272,6 +272,10 @@ describe("readRun: skipped entries are not results (fix-infra, finding 6)", () =
 });
 
 describe("table cells", () => {
+  it("preserves literal backslashes next to a pipe", () => {
+    expect(cell("left\\|right")).toBe("left\\\\\\|right");
+  });
+
   it("escapes pipes so a moot key stays in its cell", () => {
     const line = `| ${["X", "OK [moot: chromium|T12 (baseline failed)]"].map(cell).join(" | ")} |`;
     expect(line.split(/(?<!\\)\|/).length - 2).toBe(2);

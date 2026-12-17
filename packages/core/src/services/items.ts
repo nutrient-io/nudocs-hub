@@ -1283,6 +1283,10 @@ export async function readVersionBytes(
 }
 
 export interface PreparedReadOptions<T> {
+  /** Revalidate the live credential before handing over queued output. */
+  actorVerification?: ShareActorVerification;
+  /** Optional list of approvals embedded in this render that must still be granted. */
+  requiredApprovals?: (result: T) => readonly string[];
   /** Audited as `item.open` or `item.download`. */
   purpose: ReadPurpose;
   /** The blob role to read (default `original`). */
@@ -1360,13 +1364,36 @@ export async function readVersionPrepared<T>(
     }
     throw err;
   }
-  const auditId = await writeAudit(deps.db, {
-    ...actorFields(actor),
-    action,
-    outcome: "allowed",
-    itemId,
-    versionId: located.versionId,
-    detail: { role, sha256: located.sha256, ...(opts.auditDetail?.(result) ?? {}) },
+  // Nothing is locked during blob I/O or worker execution. Commit the audit only
+  // after rechecking the credential, current grants and rendering policy together.
+  const auditId = await runAudited(deps.db, async (tx) => {
+    const ref = { itemId, versionId: located.versionId };
+    await verifyActorCredentialTx(tx, actor, action, actor.scopes ?? [], opts.actorVerification, ref);
+    const { item } = await requireItem(tx, actor, action, itemId, RANK.viewer, { lock: true });
+    const required = opts.requiredApprovals?.(result) ?? [];
+    const approved = required.length ? await listCapabilityApprovals(tx, itemId) : [];
+    if (
+      item.dataClass !== located.item.dataClass ||
+      item.htmlInteractive !== located.item.htmlInteractive ||
+      (versionId === null && item.currentVersionId !== located.versionId) ||
+      required.some((name) => !approved.includes(name))
+    ) {
+      throw deny(
+        actor,
+        action,
+        new ConflictError("document changed during preparation"),
+        "render_changed",
+        ref,
+      );
+    }
+    await requireTokenUnexpiredNow(tx, actor, action, itemId);
+    return writeAudit(tx, {
+      ...actorFields(actor),
+      action,
+      outcome: "allowed",
+      ...ref,
+      detail: { role, sha256: located.sha256, ...(opts.auditDetail?.(result) ?? {}) },
+    });
   });
   return {
     item: located.item,
