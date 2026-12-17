@@ -364,6 +364,18 @@ describe("AUTH_MODE=oidc, OAuth 2.1 PKCE broker, agent tokens & device login", (
     expect(anonAuthz.status).toBe(302);
     expect(anonAuthz.headers.get("location")).toMatch(/^\/auth\/login\?next=/);
 
+    // The broker accepts a small set of local identifiers, including clients' trailing slashes.
+    const target = new URL(authzUrl);
+    for (const suffix of ["/mcp/", "/api/cli/", "/api/cli/me//"]) {
+      target.searchParams.set("resource", APP_ORIGIN + suffix);
+      expect((await app.request(target.toString())).status).toBe(302);
+    }
+    // Bound the original field before trimming. Unrelated state and redirect lengths are independent.
+    target.searchParams.set("resource", `${APP_ORIGIN}/mcp`.padEnd(2049));
+    const overlong = await app.request(target.toString());
+    expect(overlong.status).toBe(400);
+    expect(await overlong.json()).toMatchObject({ error: "invalid_target" });
+
     const consentRes = await app.request(authzUrl, { headers: { Cookie: session } });
     expect(consentRes.status).toBe(200);
     expect(consentRes.headers.get("content-security-policy")).toContain(

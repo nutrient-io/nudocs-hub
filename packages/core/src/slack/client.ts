@@ -8,6 +8,7 @@
 // drive the real client against a fake Slack (packages/core/test/fake-slack.ts). CI never calls
 // Slack.
 
+import { stripTrailingSlashes } from "../url.js";
 import { SlackSignatureVerifier } from "./signature.js";
 
 export const SLACK_DEFAULT_API_URL = "https://slack.com/api";
@@ -317,7 +318,7 @@ export class SlackWebClient implements SlackApi {
   constructor(opts: SlackWebClientOptions) {
     if (!opts.token) throw new Error("a Slack bot token is required");
     this.#token = opts.token;
-    this.#baseUrl = (opts.baseUrl ?? SLACK_DEFAULT_API_URL).replace(/\/+$/, "");
+    this.#baseUrl = stripTrailingSlashes(opts.baseUrl ?? SLACK_DEFAULT_API_URL);
     this.#timeoutMs = opts.timeoutMs ?? 15_000;
     this.#fetch = opts.fetch ?? fetch;
     this.#now = opts.now ?? Date.now;

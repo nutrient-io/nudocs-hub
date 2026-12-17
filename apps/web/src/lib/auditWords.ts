@@ -65,6 +65,7 @@ const REASONS: Record<string, string> = {
   person_only: "only a person, in person, may do this",
   customer_static_only: "customer data is always static",
   cannot_render_static: "the page cannot be shown in static view",
+  render_unavailable: "the preview was temporarily unavailable",
   data_class_not_enabled: "that data class is not enabled",
   not_author: "only the comment's author or the item's owner may delete it",
   agent_cannot_edit: "PDF markup is for people, not agents",

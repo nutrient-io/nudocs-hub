@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { localFragmentLinks } from "../src/fragment-links.js";
 import { prepareArtifactHtml } from "../src/prepare.js";
+import { StaticSanitiseError } from "../src/sanitise.js";
 
 describe("srcdoc fragment links", () => {
   it("rewrites parsed hyperlinks while preserving the surrounding source", () => {
@@ -29,6 +30,48 @@ describe("srcdoc fragment links", () => {
     expect(localFragmentLinks(`<a href='#a&quot;&amp;&lt;b'>Link</a>`, true)).toBe(
       `<a href="about:srcdoc#a&quot;&amp;&lt;b">Link</a>`,
     );
+  });
+
+  it("patches each source attribute once when the parser reconstructs a formatting element", () => {
+    const input = '<p><a href="#one">a</p><p>b<a href="#two">c</a></p>';
+    const expected = '<p><a href="about:srcdoc#one">a</p><p>b<a href="about:srcdoc#two">c</a></p>';
+    for (const scripting of [false, true]) expect(localFragmentLinks(input, scripting)).toBe(expected);
+  });
+
+  it("keeps a wide document's links in source order without using siblings as call arguments", () => {
+    const lines = "Line<br>".repeat(66_000);
+    const wide = `<p>${lines}<a href="#end">End</a></p>`;
+    expect(localFragmentLinks(wide, true)).toBe(`<p>${lines}<a href="about:srcdoc#end">End</a></p>`);
+  });
+
+  it("rewrites a long generated index without copying the document for every link", () => {
+    const input = Array.from({ length: 30_000 }, (_, i) => `<a href="#chapter-${i}">Chapter ${i}</a>`).join(
+      "\n",
+    );
+    // Measure CPU, not elapsed time spent waiting for other test processes.
+    const start = process.cpuUsage();
+    const prepared = prepareArtifactHtml(input, { mode: "interactive" });
+    const { user, system } = process.cpuUsage(start);
+    expect(user + system).toBeLessThan(2_000_000);
+    expect(prepared.html.includes(input.replaceAll('href="#', 'href="about:srcdoc#'))).toBe(true);
+  });
+
+  it("refuses excessive nesting in static mode and keeps the interactive wrapper intact", () => {
+    const nested = `<a href="#contents">Contents</a>${"<section>".repeat(1_025)}Text`;
+    for (const commentAnchors of [false, true]) {
+      expect(() => prepareArtifactHtml(nested, { mode: "static", commentAnchors })).toThrow(
+        StaticSanitiseError,
+      );
+      const prepared = prepareArtifactHtml(nested, { mode: "interactive", commentAnchors });
+      expect(prepared.html).toContain('http-equiv="Content-Security-Policy"');
+      expect(prepared.html).toContain(`<body>${nested}</body>`);
+    }
+  });
+
+  it("limits simultaneous nesting rather than the total number of elements", () => {
+    const section = `${"<section>".repeat(512)}<a href="#top">Top</a>${"</section>".repeat(512)}`;
+    const { html } = prepareArtifactHtml(section.repeat(3), { mode: "static", commentAnchors: true });
+    expect(html.match(/about:srcdoc#top/g)).toHaveLength(3);
   });
 
   for (const mode of ["interactive", "static"] as const) {

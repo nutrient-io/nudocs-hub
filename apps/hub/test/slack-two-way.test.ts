@@ -5908,15 +5908,17 @@ describe("W2.4 Slack two-way threads", () => {
         }),
       );
       // Insert a pre-0046 row with `slack_team_id = NULL` & `accepted_binding_mode = 'legacy_unverified'`:
+      // Make the row unambiguously due. PostgreSQL's default now() can be a fraction of
+      // a millisecond ahead of the JS clock when recovery claims it immediately.
       await t.handle.sql`
         INSERT INTO slack_inbound_queue (
           id, org_id, item_id, slack_team_id, channel_id, thread_ts, message_ts,
-          slack_user_id, body_text, accepted_user_id, accepted_binding_mode
+          slack_user_id, body_text, accepted_user_id, accepted_binding_mode, next_attempt_at
         )
         VALUES (
           '00000000-0000-4000-8000-000000000047', ${org.id}, ${pubL36Oidc.item.id}, NULL,
           'CL360001', '1700003601.000100', '1700003601.000600',
-          ${uOwner}, 'PRE_0046_NULL_TEAM_ROW', ${owner.id}, 'legacy_unverified'
+          ${uOwner}, 'PRE_0046_NULL_TEAM_ROW', ${owner.id}, 'legacy_unverified', now() - interval '1 minute'
         )
       `;
       const newTeamHandler = createSlackEvents({

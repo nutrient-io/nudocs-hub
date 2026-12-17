@@ -9,6 +9,7 @@ import {
   RenditionProducerError,
 } from "@artifact-hub/core";
 import { describe, expect, it, vi } from "vitest";
+import * as renderer from "../src/render-html.js";
 import {
   DOCX_BYTES,
   devAgent,
@@ -80,6 +81,133 @@ async function publishBinary(
 }
 
 describe("W3.1 + N16 invited external guests", () => {
+  it("offers a safe retry for temporary preview failures without changing guest download policy", async () => {
+    const log = { warn: vi.fn(), error: vi.fn() };
+    const hub = makeHub(t.db, {}, { log });
+    const owner = session(email("busy-guest"));
+    const published = await hub.app.request(
+      "/api/items",
+      json("POST", { kind: "html", title: "Report", html: "<p>Private text</p>" }, owner),
+    );
+    expect(published.status).toBe(201);
+    const { item } = (await published.json()) as { item: { id: string } };
+    for (const allowDownload of [false, true]) {
+      const invite = await hub.app.request(
+        `/api/items/${item.id}/guests`,
+        json(
+          "POST",
+          { email: `guest-${allowDownload}@partner.example`, allow_download: allowDownload },
+          owner,
+        ),
+      );
+      expect(invite.status).toBe(201);
+      const { url } = (await invite.json()) as { url: string };
+      const path = new URL(url).pathname;
+      const api = `/api/guest/${path.slice(3)}`;
+      const fail = vi
+        .spyOn(renderer, "prepareHubHtml")
+        .mockRejectedValue(new renderer.HtmlRenderError("timeout"));
+      log.warn.mockClear();
+      try {
+        const response = await hub.app.request(`${api}/render`);
+        expect(response.status).toBe(503);
+        expect(response.headers.get("retry-after")).toBe("5");
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(await response.json()).toEqual({
+          error: {
+            code: "unavailable",
+            message: "HTML preview temporarily unavailable. Try again in a moment.",
+          },
+        });
+        const page = await hub.app.request(path);
+        expect(page.status).toBe(200);
+        expect(page.headers.get("cache-control")).toContain("no-store");
+        expect(page.headers.get("content-security-policy")).toContain("script-src 'none'");
+        const body = await page.text();
+        expect(body).toContain('data-state="fallback"');
+        expect(body).toContain(`href="${path}">Try again</a>`);
+        expect(body).not.toMatch(/Private text|<iframe|srcdoc=|cannot_render_static|timeout/);
+        const download = `${api}/content?download=1`;
+        expect(body.includes(download)).toBe(allowDownload);
+        expect((await hub.app.request(download)).status).toBe(allowDownload ? 200 : 403);
+        expect(log.warn.mock.calls).toEqual(Array(2).fill(["hub: HTML preview unavailable (timeout)"]));
+        expect(log.error).not.toHaveBeenCalled();
+      } finally {
+        fail.mockRestore();
+      }
+    }
+  });
+
+  it("shows a safe guest fallback on static refusal but returns 422 from the render API", async () => {
+    const hub = makeHub(t.db);
+    const owner = session(email("deep-guest"));
+    const published = await hub.app.request(
+      "/api/items",
+      json(
+        "POST",
+        { kind: "html", title: "Deep report", html: `${"<section>".repeat(1_025)}Private text` },
+        owner,
+      ),
+    );
+    expect(published.status).toBe(201);
+    const { item } = (await published.json()) as { item: { id: string } };
+    for (const allowDownload of [false, true]) {
+      const invite = await hub.app.request(
+        `/api/items/${item.id}/guests`,
+        json(
+          "POST",
+          { email: `reader-${allowDownload}@partner.example`, allow_download: allowDownload },
+          owner,
+        ),
+      );
+      expect(invite.status).toBe(201);
+      const { url } = (await invite.json()) as { url: string };
+      const token = new URL(url).pathname.split("/g/")[1];
+      const response = await hub.app.request(`/api/guest/${token}/render`);
+      expect(response.status).toBe(422);
+      expect(response.headers.has("retry-after")).toBe(false);
+      expect(await response.json()).toEqual({
+        error: { code: "cannot_render_static", message: "this artifact cannot be displayed in static mode" },
+      });
+      const page = await hub.app.request(`/g/${token}`);
+      expect(page.status).toBe(200);
+      expect(page.headers.get("content-type")).toContain("text/html");
+      expect(page.headers.get("cache-control")).toContain("no-store");
+      expect(page.headers.get("content-security-policy")).toContain("script-src 'none'");
+      const body = await page.text();
+      expect(body).toContain('data-state="fallback"');
+      expect(body).not.toContain("Try again");
+      expect(body).not.toMatch(/Private text|<iframe|srcdoc=|cannot_render_static/);
+      const download = `/api/guest/${token}/content?download=1`;
+      expect(body.includes(download)).toBe(allowDownload);
+      expect((await hub.app.request(download)).status).toBe(allowDownload ? 200 : 403);
+    }
+  });
+
+  it("does not hand over a preview after the guest link was revoked during the read", async () => {
+    const hub = makeHub(t.db);
+    const owner = session(email("revoke-html"));
+    const pub = await hub.app.request(
+      "/api/items",
+      json("POST", { kind: "html", title: "Private", html: "<p>Private text</p>" }, owner),
+    );
+    const { item } = (await pub.json()) as { item: { id: string } };
+    const base = `/api/items/${item.id}/guests`;
+    const inviteRes = await hub.app.request(base, json("POST", { email: "reader@partner.example" }, owner));
+    expect(inviteRes.status).toBe(201);
+    const { url, invite } = (await inviteRes.json()) as { url: string; invite: { id: string } };
+    const read = hub.blobs.get.bind(hub.blobs);
+    vi.spyOn(hub.blobs, "get").mockImplementationOnce(async (ref) => {
+      const bytes = await read(ref);
+      const revoked = await hub.app.request(`${base}/${invite.id}`, { method: "DELETE", headers: owner });
+      expect(revoked.status).toBe(200);
+      return bytes;
+    });
+    const page = await hub.app.request(new URL(url).pathname);
+    expect(page.status).toBe(404);
+    expect(await page.text()).not.toContain("Private text");
+  });
+
   it("enforces owner-only creation, static-only HTML, light-first Nutrient chrome, zero internal leakage, download controls, and revocation", async () => {
     const hub = makeHub(t.db);
     const alice = email("alice-g");

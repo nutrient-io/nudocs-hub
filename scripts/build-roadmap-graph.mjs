@@ -25,6 +25,18 @@ function loadAndValidate() {
   if (!Array.isArray(data.nodes) || data.nodes.length === 0) {
     throw new Error("docs/roadmap.json: nodes must be a non-empty array");
   }
+  // These values enter both inline styles and SVG attributes. Accept only the
+  // two color formats used by the roadmap, never arbitrary CSS declarations.
+  for (const { color, soft } of data.phases) {
+    if (
+      typeof color !== "string" ||
+      !/^#[0-9a-f]{6}$/i.test(color) ||
+      typeof soft !== "string" ||
+      !/^rgba\(\d{1,3}, *\d{1,3}, *\d{1,3}, *(?:0(?:\.\d+)?|1)\)$/.test(soft)
+    ) {
+      throw new Error("docs/roadmap.json: expected #rrggbb and rgba() phase colors");
+    }
+  }
   const phaseIds = new Set(data.phases.map((p) => p.id));
   const nodeIds = new Set();
   for (const n of data.nodes) {
@@ -61,7 +73,8 @@ function loadAndValidate() {
 }
 
 function escapeJsonForScript(obj) {
-  return JSON.stringify(obj, null, 2).replace(/<\//g, "<\\/").replace(/<!--/g, "<\\!--");
+  // A literal '<' can end a script or begin an HTML comment even inside a string.
+  return JSON.stringify(obj, null, 2).replaceAll("<", "\\u003c");
 }
 
 function escapeHtml(str) {
@@ -317,14 +330,8 @@ function renderHtml(data) {
       min-height: 0; overflow: hidden;
     }
     @media (max-width: 1040px) {
-      .workspace { grid-template-columns: 1fr; }
-      .inspector {
-        position: absolute; top: 12px; right: 12px; bottom: 72px;
-        width: min(370px, calc(100vw - 24px)); border-radius: 12px;
-        border: 1px solid var(--border-strong);
-        box-shadow: var(--shadow-lg); z-index: 30;
-      }
-      .inspector.mobile-hidden { display: none; }
+      .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: 3fr 2fr; }
+      .workspace .inspector { border-left: none; border-top: 1px solid var(--border-strong); }
     }
 
     .canvas-shell {
@@ -612,9 +619,8 @@ pnpm roadmap:check</pre>
     </div>
   </div>
 
-  <script id="roadmap-data" type="application/json">${embedded}</script>
   <script>
-    const ROADMAP = JSON.parse(document.getElementById("roadmap-data").textContent);
+    const ROADMAP = ${embedded};
 
     const STATUS_META_LIGHT = {
       live:        { label: "Live", short: "LIVE", color: "#047857", bg: "rgba(5,150,105,0.12)" },

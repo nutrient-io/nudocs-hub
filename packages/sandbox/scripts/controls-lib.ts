@@ -192,8 +192,8 @@ export function judgeRow(row: Row, base: Result, res: Result, breaches: Breaches
   return { newly, missing: [...missing, ...elsewhere], moot, verdict, bad: !row.info && problems.length > 0 };
 }
 
-/** One GitHub-flavoured Markdown table cell: a bare | would end the cell. */
-export const cell = (s: string) => s.replace(/\|/g, "\\|");
+/** Escape literal backslashes too, so a following pipe always stays in the cell. */
+export const cell = (s: string) => s.replace(/[\\|]/g, (c) => `\\${c}`);
 
 /**
  * Problems that make the report-only suite run unusable as a baseline: no file, not JSON,

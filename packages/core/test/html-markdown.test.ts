@@ -126,6 +126,14 @@ describe("htmlToMarkdown", () => {
     );
   });
 
+  it("keeps literal backslashes before table pipes in text and code without shifting the next cell", () => {
+    const value = String.raw`a\|b`;
+    const out = md(`<table><tr><th>Text</th><th>Code</th><th>Next</th></tr>
+      <tr><td>${value}</td><td><code>${value}</code></td><td>intact</td></tr></table>`);
+    // GFM consumes one backslash to quote the pipe, then parses escapes in text but not code.
+    expect(out).toBe("| Text | Code | Next |\n| --- | --- | --- |\n| a\\\\\\|b | `a\\\\|b` | intact |\n");
+  });
+
   it("writes a table inside a table cell as the inner cells' text", () => {
     const out = md(
       `<table><thead><tr><th>Name</th><th>Detail</th></tr></thead><tbody>

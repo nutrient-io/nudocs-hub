@@ -16,6 +16,7 @@ import {
 } from "node:http";
 import type { AddressInfo } from "node:net";
 import { AI_GATEWAY_DEFAULT_MODELS } from "../src/aigateway/dws.js";
+import { stripTrailingSlashes } from "../src/url.js";
 
 export interface FakeAiGatewayRequest {
   method: string;
@@ -102,7 +103,7 @@ export class FakeAiGateway {
   constructor(opts: FakeAiGatewayOptions = {}) {
     this.apiKey = opts.apiKey ?? `dws_ai_fake_${randomBytes(12).toString("hex")}`;
     const rawPath = (opts.basePath ?? "/ai/v1").trim();
-    const cleaned = rawPath.replace(/\/+$/, "");
+    const cleaned = stripTrailingSlashes(rawPath);
     this.basePath = cleaned === "" ? "" : cleaned.startsWith("/") ? cleaned : `/${cleaned}`;
     this.models = [...(opts.models ?? AI_GATEWAY_DEFAULT_MODELS)];
   }

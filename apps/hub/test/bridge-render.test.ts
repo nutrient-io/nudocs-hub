@@ -5,7 +5,8 @@
 // person who can open the item. The endpoint itself is apps/hub/test/bridge.test.ts.
 import type { BridgeModule } from "@artifact-hub/core";
 import { contentOriginFor, prepareArtifactHtml } from "@artifact-hub/sandbox";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as renderer from "../src/render-html.js";
 import { email, type Hub, json, makeHub, session, useTestDatabase } from "./helpers.js";
 
 const t = useTestDatabase();
@@ -90,6 +91,31 @@ describe("the render answer and its row", () => {
       [before.render_id, ["state", "viewer"], []],
       [after.render_id, ["state", "viewer"], ["state"]],
     ]);
+  });
+
+  it("does not deliver a render containing an approval revoked before the worker returns", async () => {
+    const hub = makeHub(t.db, {}, { bridgeModules: [STATE] });
+    const address = email("render-grant");
+    const owner = session(address);
+    const pub = await publish(hub, address, ["state"]);
+    const base = `/api/items/${pub.item.id}`;
+    const change = (op: "approve" | "revoke") =>
+      hub.app.request(`${base}/capabilities`, json("PUT", { [op]: ["state"] }, owner));
+    expect((await change("approve")).status).toBe(200);
+    const prepare = renderer.prepareHubHtml;
+    const delayed = vi.spyOn(renderer, "prepareHubHtml").mockImplementationOnce(async (...args) => {
+      const result = await prepare(...args);
+      expect((await change("revoke")).status).toBe(200);
+      return result;
+    });
+    try {
+      const res = await hub.app.request(`${base}/versions/current/render`, { headers: owner });
+      expect(res.status).toBe(409);
+      expect((await opens(pub.item.id)).map((row) => row.outcome)).toEqual(["denied"]);
+    } finally {
+      delayed.mockRestore();
+    }
+    expect((await render(hub, pub.item.id, owner)).capabilities).toEqual([]);
   });
 
   it("with an empty registry a declared state is left out of the render, as get reports it not_effective", async () => {

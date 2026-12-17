@@ -140,7 +140,6 @@ import {
   effectiveCapabilities,
   encodeBridgeAnswer,
   parseBridgeCall,
-  prepareArtifactHtml,
   type RenderMode,
   renderModeFor,
   SHIM_PATHS,
@@ -162,6 +161,7 @@ import {
 import type { Config } from "./config.js";
 import { HttpError, invalid } from "./errors.js";
 import { activeOidcIssuer } from "./oidc.js";
+import { HtmlRenderError, prepareHubHtml } from "./render-html.js";
 import { MAX_CONCURRENT_BACKGROUND_RENDITIONS, type RenditionBuilds } from "./rendition-builds.js";
 import { SlackPostRefused, type SlackPosts } from "./slack-posts.js";
 import { assertBytesMatchKind, type Kind, normalizeTitle, STORED_MEDIA_TYPE } from "./validate.js";
@@ -933,7 +933,7 @@ export const RENDITION_RETRY_HINT_SECONDS = 5;
  * The `rendition` of `get`: always `status` and `markdown` (null unless `ready`), so an agent
  * can act on `status` alone:
  * - `ready`: `markdown` is the text (cut at `max_bytes` when `truncated`); `size` is its full size;
- * - `pending`: being built; call `get` again after `retry_after_seconds`;
+ * - `pending`: busy or building; call `get` again after `retry_after_seconds`;
  * - `failed`: the last build failed (`reason`); nothing is tried again before `retry_after`;
  * - `refused`: the item's data class may not be sent to the producer; it never will be;
  * - `unsupported`: the producer makes no Markdown from this kind of item;
@@ -1125,7 +1125,7 @@ const pendingJson = (versionId: string): RenditionJson => ({
   version_id: versionId,
   markdown: null,
   status: "pending",
-  reason: `the Markdown is being built; call get again in about ${RENDITION_RETRY_HINT_SECONDS} seconds`,
+  reason: `Markdown is pending. Call get again in about ${RENDITION_RETRY_HINT_SECONDS} seconds.`,
   retry_after_seconds: RENDITION_RETRY_HINT_SECONDS,
 });
 
@@ -2070,6 +2070,15 @@ export const CANNOT_RENDER_STATIC = new HttpError(
   "this artifact cannot be displayed in static mode",
 );
 
+/** Log only the worker's fixed reason code. Never include the document, guest token or worker error. */
+export function renderUnavailable(ctx: OpsContext, err: HtmlRenderError): HttpError {
+  (ctx.log ?? console).warn(`hub: HTML preview unavailable (${err.reason})`);
+  return new HttpError(503, "unavailable", "HTML preview temporarily unavailable. Try again in a moment.", {
+    "Retry-After": "5",
+    "Cache-Control": "no-store",
+  });
+}
+
 /**
  * An html version prepared for the sandbox (`versionId` null: the current one). Access is
  * checked first (refusals audited as `item.open`, the standard 404 for no access); then a
@@ -2080,10 +2089,10 @@ export const CANNOT_RENDER_STATIC = new HttpError(
  *
  * The bridge: in the preparation, outside any transaction, the version's
  * declared set and the item's grants are read and the effective list is computed once, for
- * prepareArtifactHtml (with the item's content origin), for the answer's `capabilities`, and
+ * prepareHubHtml (with the item's content origin), for the answer's `capabilities`, and
  * with `declared` for the row's detail. The answer's `render_id` is the id of that row, which
  * the app page sends with every bridge call of the mount. Nothing of the caller is handed to
- * prepareArtifactHtml: every member but `render_id` is the same for everyone who can open the
+ * prepareHubHtml: every member but `render_id` is the same for everyone who can open the
  * item. A version that is no longer one of this live item (declaredCapabilities answers null)
  * is the standard not-found, never an empty set.
  */
@@ -2092,11 +2101,14 @@ export async function render(
   principal: Principal,
   itemId: string,
   versionId: string | null,
-  commentAnchors = false,
+  commentAnchors: boolean,
+  actorVerification: ShareActorVerification,
+  signal?: AbortSignal,
 ) {
   try {
     const r = await readVersionPrepared(ctx.deps, principal, itemId, versionId, {
       purpose: "open",
+      actorVerification,
       accept: (item) => {
         if (item.kind !== "html") throw invalid("only html items are rendered in the sandbox");
       },
@@ -2116,11 +2128,21 @@ export async function render(
           served,
         });
         const contentOrigin = contentOriginFor(ctx.config.contentOriginTemplate, item.id);
-        const prepared = prepareArtifactHtml(html, { mode, capabilities, contentOrigin, commentAnchors });
+        const prepared = await prepareHubHtml(
+          html,
+          { mode, capabilities, contentOrigin, commentAnchors },
+          signal,
+        );
+        signal?.throwIfAborted();
         return { prepared, declared, capabilities, contentOrigin };
       },
+      requiredApprovals: (r) => r.capabilities,
       auditDetail: (r) => ({ mode: r.prepared.mode, declared: r.declared, capabilities: r.capabilities }),
-      refusalReason: (err) => (err instanceof StaticSanitiseError ? "cannot_render_static" : null),
+      refusalReason: (err) => {
+        if (err instanceof StaticSanitiseError) return "cannot_render_static";
+        if (err instanceof HtmlRenderError) return "render_unavailable";
+        return null;
+      },
     });
     const { prepared, capabilities, contentOrigin } = r.result;
     return {
@@ -2137,6 +2159,7 @@ export async function render(
     };
   } catch (err) {
     if (err instanceof StaticSanitiseError) throw CANNOT_RENDER_STATIC;
+    if (err instanceof HtmlRenderError) throw renderUnavailable(ctx, err);
     throw err;
   }
 }

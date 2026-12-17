@@ -194,7 +194,9 @@ describe("pages", () => {
       const meta = `<meta name="ah-config" content="{&quot;authMode&quot;:&quot;dev&quot;,&quot;appOrigin&quot;:&quot;${APP_ORIGIN}&quot;,&quot;brandName&quot;:&quot;NuDocs Hub&quot;}">`;
       expect(html).toContain(`<head>${meta}`);
       expect(html.replace(meta, "")).toBe(fixture);
-      expect(html.match(/<script[^>]*>/g)).toEqual(['<script type="module" src="/assets/app-3f9a1c.js">']);
+      const moduleScript = '<script type="module" src="/assets/app-3f9a1c.js"></script>';
+      expect(html).toContain(moduleScript);
+      expect(html.toLowerCase().split("<script")).toHaveLength(2);
     }
     const head = await hub.app.request("/", { method: "HEAD" });
     expect(head.status).toBe(200);

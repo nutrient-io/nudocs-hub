@@ -23,7 +23,7 @@ type State =
   | { status: "mounting"; render: Render }
   | { status: "rendered"; render: Render }
   | { status: "cannot-render-static" }
-  | { status: "error"; message: string };
+  | { status: "error"; message: string; retryable?: boolean };
 
 /**
  * An HTML version, rendered by the sandbox: the render endpoint decides the mode on the server
@@ -43,6 +43,7 @@ export function HtmlViewer({
   const frameRef = useRef<HTMLDivElement>(null);
   const noticeRef = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<State>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
   const [commentTransport, setCommentTransport] = useState<CommentTransport | null>(null);
   const render = item.render;
   // The server decides the mode; re-render whenever what decides it changes. The item's grants
@@ -145,7 +146,12 @@ export function HtmlViewer({
         if (cancelled) return;
         if (err instanceof ApiError && err.code === "cannot_render_static")
           setState({ status: "cannot-render-static" });
-        else setState({ status: "error", message: errorMessage(err) });
+        else
+          setState({
+            status: "error",
+            message: errorMessage(err),
+            retryable: err instanceof ApiError && err.status === 503 && err.code === "unavailable",
+          });
       }
     })();
 
@@ -154,7 +160,7 @@ export function HtmlViewer({
       controller.abort();
       directMount?.destroy();
     };
-  }, [item.id, renderKey]);
+  }, [item.id, renderKey, attempt]);
 
   const activeRender = state.status === "mounting" || state.status === "rendered" ? state.render : null;
   const showViewerNotice = activeRender?.capabilities.includes("viewer") === true;
@@ -247,8 +253,11 @@ export function HtmlViewer({
               <InlineAlert
                 arrangement="multi"
                 variant="error"
-                title="Could not show this page"
-                description={state.message}
+                title={state.retryable ? "Preview temporarily unavailable" : "Could not show this page"}
+                description={state.retryable ? "Try again in a moment." : state.message}
+                {...(state.retryable
+                  ? { actionLabel: "Try again", onAction: () => setAttempt((value) => value + 1) }
+                  : {})}
               />
             </div>
           </div>

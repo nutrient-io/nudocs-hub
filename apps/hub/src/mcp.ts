@@ -595,7 +595,7 @@ const TOOLS: ToolDef[] = [
       "Metadata for one item (including your role and its url), every version, and the Markdown rendition " +
       "of the selected version (default current). `rendition.status` is one of: ready (`markdown` is the " +
       "text; `truncated` when it is not the whole rendering: `producer_truncated` when the producer cut it at " +
-      "its own limit, else cut at `max_bytes`), pending (being built; call get again after " +
+      "its own limit, else cut at `max_bytes`), pending (busy or in progress, call get again after " +
       "`retry_after_seconds`), failed (`reason`; not retried before `retry_after`), refused (the data class " +
       "is never sent to the producer), unsupported, or not_configured; `markdown` is null unless ready. " +
       "The first get of a version may take up to 15 seconds, and sends the original to the hub's rendition " +

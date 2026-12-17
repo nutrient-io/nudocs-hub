@@ -8,5 +8,4 @@ onlyBuiltDependencies:
 
 # Remove once the development tools require patched versions themselves.
 overrides:
-  "@modelcontextprotocol/client>cross-spawn": "7.1.1"
   "@esbuild-kit/core-utils>esbuild": "0.28.2"

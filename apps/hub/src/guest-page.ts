@@ -3,7 +3,7 @@
 // Security invariants:
 // - Never loads the internal SPA bundle or `/assets/*`.
 // - Strict CSP (`default-src 'none'`, `script-src 'none'`, `frame-ancestors 'none'`, `base-uri 'none'`, `form-action 'none'`).
-// - HTML artifacts are rendered via `prepareArtifactHtml(..., { mode: "static" })` inside
+// - HTML artifacts are prepared in a worker in static mode and displayed inside
 //   `<iframe sandbox="">` (zero scripts, zero forms, zero popups, zero bridge, zero connectors).
 // - DOCX and XLSX artifacts render server-side `/pdf` snapshot renditions inline via
 //   `/api/guest/:token/preview` when available, eliminating view-only dead ends.
@@ -57,6 +57,7 @@ export function renderGuestPage(opts: {
   brandName?: string;
   showAttribution?: boolean;
   staticHtml?: string;
+  retryHtml?: boolean;
   previewStatus?: GuestPreviewStatus;
 }): string {
   const { access, rawToken, staticHtml, previewStatus } = opts;
@@ -96,11 +97,21 @@ export function renderGuestPage(opts: {
         ${access.allowDownload ? `<a class="btn secondary" href="${downloadHref}">Download ${escHtml(kindDisplay)}</a>` : ""}
       </div>
     </div>`;
+  } else if (access.item.kind === "html" && opts.retryHtml) {
+    stageHtml = `<div class="card" data-state="fallback">
+      <span class="card-eyebrow">Preview temporarily unavailable</span>
+      <h2>${title}</h2>
+      <p>We couldn't prepare this preview. Please try again in a moment.</p>
+      <div class="card-actions">
+        <a class="btn primary" href="${pageHref}">Try again</a>
+        ${access.allowDownload ? `<a class="btn secondary" href="${downloadHref}">Download ${escHtml(kindDisplay)}</a>` : ""}
+      </div>
+    </div>`;
   } else {
     stageHtml = `<div class="card" data-state="fallback">
       <span class="card-eyebrow">${escHtml(kindDisplay)} document</span>
       <h2>${title}</h2>
-      <p>Version ${access.item.versionNumber} was shared with you as an external guest.</p>
+      <p>Version ${access.item.versionNumber} was shared with you as an external guest.${access.item.kind === "html" && access.allowDownload ? " A preview is currently unavailable." : ""}</p>
       ${
         access.allowDownload
           ? `<div class="card-actions"><a class="btn primary" href="${downloadHref}">Download ${escHtml(kindDisplay)}</a></div>`

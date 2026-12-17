@@ -39,6 +39,7 @@ import {
   listSlackTeamIdentityBindings,
   listVersions,
   lookupDeviceCodeForUser,
+  NotFoundError,
   normalizeId,
   type Principal,
   pollDeviceCode,
@@ -65,7 +66,7 @@ import {
   type VersionComparison,
   type WorkingCopyView,
 } from "@artifact-hub/core";
-import { createContentHandler, prepareArtifactHtml } from "@artifact-hub/sandbox";
+import { createContentHandler, StaticSanitiseError } from "@artifact-hub/sandbox";
 import type { SkillCatalog } from "@modelcontextprotocol/server/ext/skills";
 import { type Context, Hono } from "hono";
 import type { JWTVerifyGetKey } from "jose";
@@ -103,6 +104,7 @@ import {
 } from "./people.js";
 import { type PresenceMode, PresenceStore } from "./presence.js";
 import { PUBLISH_UPLOAD_PATH, publishUpload } from "./publish-upload.js";
+import { HtmlRenderError, prepareHubHtml } from "./render-html.js";
 import { setupGuideRoutes } from "./setup-guide.js";
 import type { SlackEvents } from "./slack.js";
 import type { SlackPosts } from "./slack-posts.js";
@@ -1567,6 +1569,8 @@ export function createApp(opts: AppOptions) {
       ops.canonicalId(c.req.param("id")),
       versionId === "current" ? null : versionId,
       c.req.header("X-Hub-Comment-Anchors") === "1",
+      shareActorVerification(c.get("auth")),
+      c.req.raw.signal,
     );
     return c.json(body, 200, { "Cache-Control": "no-store" });
   });
@@ -2588,17 +2592,33 @@ export function createApp(opts: AppOptions) {
     );
   });
 
-  app.get("/api/guest/:token/render", async (c) => {
-    const data = await readGuestVersionBytes(deps, c.req.param("token"), { forDownload: false });
-    if (data.access.item.kind !== "html") {
-      throw invalid("guest render is for html items only");
+  // Guests can see only the current version. Recheck the link after the worker finishes,
+  // including on refusal, before returning either the preview or its fallback card.
+  async function prepareGuestHtml(rawToken: string, signal: AbortSignal) {
+    const data = await readGuestVersionBytes(deps, rawToken, { forDownload: false });
+    if (data.access.item.kind !== "html") throw invalid("guest render is for html items only");
+    let html: string | undefined;
+    let unavailable: HttpError | undefined;
+    try {
+      html = (await prepareHubHtml(new TextDecoder().decode(data.bytes), { mode: "static" }, signal)).html;
+    } catch (err) {
+      if (err instanceof HtmlRenderError) unavailable = ops.renderUnavailable(ctx, err);
+      else if (!(err instanceof StaticSanitiseError)) throw err;
     }
-    const prepared = prepareArtifactHtml(new TextDecoder("utf-8").decode(data.bytes), { mode: "static" });
+    const access = await resolveGuestAccess(deps, rawToken, { auditOpen: false });
+    if (access.item.versionId !== data.access.item.versionId) throw new NotFoundError("guest link");
+    return { access, html, unavailable };
+  }
+
+  app.get("/api/guest/:token/render", async (c) => {
+    const { access, html, unavailable } = await prepareGuestHtml(c.req.param("token"), c.req.raw.signal);
+    if (unavailable) throw unavailable;
+    if (html === undefined) throw ops.CANNOT_RENDER_STATIC;
     return c.json(
       {
-        version_id: data.access.item.versionId,
+        version_id: access.item.versionId,
         render_mode: "static" as const,
-        html: prepared.html,
+        html,
       },
       200,
       { "Cache-Control": "no-store" },
@@ -2684,11 +2704,13 @@ export function createApp(opts: AppOptions) {
     const rawToken = c.req.param("token");
     let access = await resolveGuestAccess(deps, rawToken, { auditOpen: false });
     let staticHtml: string | undefined;
+    let retryHtml = false;
     let previewStatus: GuestPreviewStatus | undefined;
     if (access.item.kind === "html") {
-      const data = await readGuestVersionBytes(deps, rawToken, { forDownload: false });
-      access = data.access;
-      staticHtml = prepareArtifactHtml(new TextDecoder("utf-8").decode(data.bytes), { mode: "static" }).html;
+      const prepared = await prepareGuestHtml(rawToken, c.req.raw.signal);
+      access = prepared.access;
+      staticHtml = prepared.html;
+      retryHtml = !!prepared.unavailable;
     } else if (
       (access.item.kind === "docx" || access.item.kind === "xlsx") &&
       ops.hasGuestPdfPreview(ctx.renditions, access.item.kind, access.item.dataClass)
@@ -2707,6 +2729,7 @@ export function createApp(opts: AppOptions) {
       rawToken,
       brandName: config.brandName,
       showAttribution: config.guestAttribution,
+      retryHtml,
       ...(staticHtml !== undefined ? { staticHtml } : {}),
       ...(previewStatus !== undefined ? { previewStatus } : {}),
     });

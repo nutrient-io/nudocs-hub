@@ -236,14 +236,8 @@
       min-height: 0; overflow: hidden;
     }
     @media (max-width: 1040px) {
-      .workspace { grid-template-columns: 1fr; }
-      .inspector {
-        position: absolute; top: 12px; right: 12px; bottom: 72px;
-        width: min(370px, calc(100vw - 24px)); border-radius: 12px;
-        border: 1px solid var(--border-strong);
-        box-shadow: var(--shadow-lg); z-index: 30;
-      }
-      .inspector.mobile-hidden { display: none; }
+      .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: 3fr 2fr; }
+      .workspace .inspector { border-left: none; border-top: 1px solid var(--border-strong); }
     }
 
     .canvas-shell {
@@ -531,7 +525,8 @@ pnpm roadmap:check</pre>
     </div>
   </div>
 
-  <script id="roadmap-data" type="application/json">{
+  <script>
+    const ROADMAP = {
   "$schema": "./roadmap.schema.json",
   "title": "NuDocs Hub — Public Open-Source Roadmap",
   "subtitle": "The v0.1.0 baseline and upcoming community milestones.",
@@ -714,9 +709,7 @@ pnpm roadmap:check</pre>
       "dashed": true
     }
   ]
-}</script>
-  <script>
-    const ROADMAP = JSON.parse(document.getElementById("roadmap-data").textContent);
+};
 
     const STATUS_META_LIGHT = {
       live:        { label: "Live", short: "LIVE", color: "#047857", bg: "rgba(5,150,105,0.12)" },

@@ -4,7 +4,7 @@
   "type": "module",
   "packageManager": "pnpm@10.23.0",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.24.0"
   },
   "scripts": {
     "db:up": "docker compose up -d --wait postgres pgbouncer objectstore",

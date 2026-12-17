@@ -390,7 +390,7 @@ if (!CFG.allowed) {
 
 export async function startAppServer() {
   const client = await bundleClient();
-  const handle = (req: IncomingMessage, res: ServerResponse) => {
+  const handle = async (req: IncomingMessage, res: ServerResponse) => {
     const user = currentUser(req);
     const url = new URL(req.url || "/", APP_ORIGIN);
     const path = url.pathname;
@@ -445,8 +445,10 @@ export async function startAppServer() {
       return json(res, 200, { ok: true, allow: [...set] });
     }
     if (path === "/login") {
-      const u = url.searchParams.get("user") || "";
-      if (!USERS[u]) {
+      // Render only an actual fixture key, never a request value or an inherited property.
+      const requestedUser = url.searchParams.get("user");
+      const u = Object.keys(USERS).find((name) => name === requestedUser);
+      if (!u) {
         res.writeHead(400, base("other"));
         res.end("unknown user");
         return;
@@ -468,33 +470,21 @@ export async function startAppServer() {
     }
     const bridgeFileAddRoute = path.match(/^\/api\/artifacts\/([^/]+)\/bridge\/files$/);
     if (bridgeFileAddRoute?.[1]) {
-      bridgeFileAddEndpoint(req, res, bridgeFileAddRoute[1], user).catch((e) => {
-        if (!res.headersSent) res.writeHead(500);
-        res.end(String(e));
-      });
-      return;
+      return bridgeFileAddEndpoint(req, res, bridgeFileAddRoute[1], user);
     }
     const bridgeFileGetRoute = path.match(/^\/api\/artifacts\/([^/]+)\/bridge\/files\/([^/]+)$/);
     if (bridgeFileGetRoute?.[1] && bridgeFileGetRoute[2]) {
-      bridgeFileGetEndpoint(
+      return bridgeFileGetEndpoint(
         req,
         res,
         bridgeFileGetRoute[1],
         decodeURIComponent(bridgeFileGetRoute[2]),
         user,
-      ).catch((e) => {
-        if (!res.headersSent) res.writeHead(500);
-        res.end(String(e));
-      });
-      return;
+      );
     }
     const bridgeRoute = path.match(/^\/api\/artifacts\/([^/]+)\/bridge$/);
     if (bridgeRoute?.[1]) {
-      bridgeEndpoint(req, res, bridgeRoute[1], user).catch((e) => {
-        if (!res.headersSent) res.writeHead(500);
-        res.end(String(e));
-      });
-      return;
+      return bridgeEndpoint(req, res, bridgeRoute[1], user);
     }
     const art = path.match(/^\/api\/artifacts\/([^/]+)\/html$/);
     if (art?.[1]) {
@@ -549,12 +539,10 @@ export async function startAppServer() {
     res.end("not found");
   };
   const server = createServer((req, res) => {
-    try {
-      handle(req, res);
-    } catch (e) {
-      res.writeHead(500);
-      res.end(String(e));
-    }
+    handle(req, res).catch(() => {
+      if (res.headersSent) return res.destroy();
+      json(res, 500, { error: "internal error" });
+    });
   });
   return new Promise<{ close: () => void }>((resolve) => {
     server.listen(APP_PORT, "127.0.0.1", () => resolve({ close: () => server.close() }));
