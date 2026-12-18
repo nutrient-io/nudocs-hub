@@ -2,11 +2,11 @@
 
 NuDocs Hub exposes a stateless **Streamable HTTP** MCP server at `<APP_ORIGIN>/mcp` with built-in **OAuth 2.1 + PKCE** discovery (`/.well-known/oauth-protected-resource/mcp`, `/.well-known/oauth-authorization-server`, and RFC 7591 Dynamic Client Registration at `/oauth/register`), plus native MCP Skills serving [`skills/artifact-hub/SKILL.md`](../../skills/artifact-hub/SKILL.md).
 
-> **Note on `https://hub.nudocs.ai`:** `https://hub.nudocs.ai` is a static public product & read-only preview site — it does **not** host a live `/mcp` backend in `v0.1.2`. Point your MCP clients and CLI to your **local Docker quickstart** (`http://hub.localhost:8080/mcp`) or your **self-hosted deployment** (`https://hub.yourdomain.com/mcp`).
+> **Note on `https://hub.nudocs.ai`:** `https://hub.nudocs.ai` is a static public product & read-only preview site — it does **not** host a live `/mcp` backend in `v0.1.3`. Point your MCP clients and CLI to your **local Docker quickstart** (`http://hub.localhost:8080/mcp`) or your **self-hosted deployment** (`https://hub.yourdomain.com/mcp`).
 
 ---
 
-## 1. Self-Hosted & Local Client Quick-Connect (`v0.1.2`)
+## 1. Self-Hosted & Local Client Quick-Connect (`v0.1.3`)
 
 ### Claude Code
 

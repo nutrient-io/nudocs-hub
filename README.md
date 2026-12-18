@@ -20,10 +20,10 @@ The Word demo shows a PDF preview generated with [Nutrient Document Web Services
 
 Use Docker Compose v2 in an empty directory. Keep the local stack on loopback. Its development login accepts any `@example.com` address. Cloud conversions are off by default in the local stack. These commands also clear an inherited DWS key for the demo.
 
-The Compose file selects the versioned OSS image. When upgrading, remove any old `NUDOCS_HUB_IMAGE` override from your shell and local `.env` or set it to `ghcr.io/nutrient-io/nudocs-hub-oss:0.1.2`.
+The Compose file selects the versioned OSS image. When upgrading, remove any old `NUDOCS_HUB_IMAGE` override from your shell and local `.env` or set it to `ghcr.io/nutrient-io/nudocs-hub-oss:0.1.3`.
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.2/docker-compose.local.yml
+curl -fsSLO https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.3/docker-compose.local.yml
 DWS_API_KEY='' DWS_RENDITIONS=0 docker compose -f docker-compose.local.yml up -d --wait
 ```
 
@@ -100,9 +100,13 @@ When finished, `docker compose -f docker-compose.local.yml down` stops the local
 
 ## Images and optional document processing
 
-**NuDocs Hub 0.1.2 ships one image**, `ghcr.io/nutrient-io/nudocs-hub-oss:0.1.2`, for Linux AMD64 and ARM64. It includes interactive HTML review, read-only browser PDF preview and downloads of original Office files. It works without a Nutrient account.
+**NuDocs Hub 0.1.3 ships one image**, `ghcr.io/nutrient-io/nudocs-hub-oss:0.1.3`, for Linux AMD64 and ARM64. It includes interactive HTML review, read-only browser PDF preview and downloads of original Office files. It works without a Nutrient account.
 
-Use the versioned tag for repeatable deployments. The `latest` tag tracks the current stable release. For an immutable pin, use the multi-platform index digest from the [verified release archive](CONTRIBUTING.md#container-release-verification) as `ghcr.io/nutrient-io/nudocs-hub-oss@sha256:<digest>`.
+The `latest` tag tracks the current stable release. To pin [0.1.3](https://github.com/nutrient-io/nudocs-hub/releases/tag/v0.1.3) on either architecture, use the [verified multi-platform index digest](CONTRIBUTING.md#container-release-verification).
+
+```dotenv
+NUDOCS_HUB_IMAGE=ghcr.io/nutrient-io/nudocs-hub-oss@sha256:a5d37d68a6013ea90c2b2cff6dda6def416020671c0d3c331c3b641235d99e75
+```
 
 For server-side conversions, add a Nutrient Cloud API key with access to the DWS build endpoint. **Review [what leaves your Hub](docs/NUTRIENT-DWS.md) before adding a key.** In the self-hosted stack, a key enables conversions of eligible `working` items by default, including HTML for cover images. Set `DWS_RENDITIONS=0` to disable them. The local demo requires explicit opt-in with `DWS_RENDITIONS=1`. Hub excludes `customer` items from DWS.
 
