@@ -49,6 +49,10 @@ nhub whoami
 
 ## Try a review
 
+**Building an agent for everyday work?** Start with [six ready-to-review HTML reports and agent prompts](examples/business-reviews/README.md). Ask where a marketing conversion rate came from, reconcile an invoice total, or check a sales forecast. Your agent can make the correction at the original URL while you keep control of sharing and approval.
+
+The first example works with a shell agent and the CLI, or an MCP client connected to your Hub. For a manual walkthrough with two people, use the interactive model below.
+
 ### 1. Publish a sample launch model
 
 Keep the same shell open for all steps. Items start private. The grant below gives one reviewer permission to comment. Copying the URL alone doesn't give anyone access.
