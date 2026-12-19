@@ -24,7 +24,7 @@ import type {
 
 export const HTML_MARKDOWN_PRODUCER = "hub_html_markdown";
 /** Bump when the output for the same bytes changes: renditions are then built again, lazily. */
-export const HTML_MARKDOWN_PRODUCER_VERSION = "3";
+export const HTML_MARKDOWN_PRODUCER_VERSION = "4";
 /** Default output cap: 2 MiB of Markdown. */
 export const HTML_MARKDOWN_MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
 /** The parsed tree is at most this deep (parseHtml), which bounds the renderer's recursion. */
@@ -997,7 +997,9 @@ function tableOf(el: El, depth: number): string {
           const text = blocksOf(cell.children.map(flattenTables), depth)
             .join(" ")
             .replace(/\s+/g, (run) => (run.includes("\n") ? " " : run))
-            .replace(/\|/g, "\\|")
+            // Text has already been Markdown-escaped. A table separator needs an odd
+            // number of preceding slashes, including when the cell joins several runs.
+            .replace(/\\+\|?|\|/g, (run) => (run.endsWith("|") && run.length % 2 ? `\\${run}` : run))
             .trim();
           skipCovered();
           if (col >= MAX_COLUMNS) {
@@ -1053,6 +1055,25 @@ function flattenTables(node: Node): Node {
   if (typeof node === "string") return node;
   // The node itself first: a hidden or dropped nested table is left out, not flattened to text.
   if (DROPPED.has(node.tag) || isHidden(node)) return "";
+  if (
+    node.tag === "code" ||
+    node.tag === "kbd" ||
+    node.tag === "samp" ||
+    node.tag === "tt" ||
+    node.tag === "pre"
+  ) {
+    // Some readers split table cells before parsing backticks. A final escaping
+    // slash would consume a literal slash in the code. Use ordinary text just for
+    // the ambiguous span or block so escapeText preserves each literal slash.
+    const code = { ...node, children: node.children.map(flattenTables) };
+    const literal = rawTextOf(code);
+    let odd = false;
+    for (const ch of literal) {
+      if (ch === "|" && odd) return literal;
+      odd = ch === "\\" && !odd;
+    }
+    return code;
+  }
   if (node.tag === "table") {
     const cells: string[] = [];
     const visit = (n: El) => {

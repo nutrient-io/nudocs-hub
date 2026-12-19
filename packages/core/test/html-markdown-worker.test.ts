@@ -35,7 +35,7 @@ describe("local HTML rendition isolation", () => {
       "<div hidden><div>hidden</div><div>also hidden</div></div>" +
       "<pre>\n  A  B  \n</pre><table><tr><th>C<tr><td>A<br> B</table>";
     const producer = new HtmlMarkdownProducer();
-    expect(producer.producerVersion).toBe("3");
+    expect(producer.producerVersion).toBe("4");
     const expected = "- One\n- Two\n\n```\n  A  B\n```\n\n| C |\n| --- |\n| A B |\n";
     expect(htmlToMarkdown(source)).toBe(expected);
     expect(new TextDecoder().decode((await producer.produce(page(source))).bytes)).toBe(expected);
