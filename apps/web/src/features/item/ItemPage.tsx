@@ -55,7 +55,7 @@ import {
   useVersions,
 } from "./queries";
 import { RenameDialog } from "./RenameDialog";
-import { type ShareTab, SharingDialog } from "./SharingDialog";
+import { ItemLinkDialog, type ShareTab, SharingDialog } from "./SharingDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { useItemShortcuts } from "./useItemShortcuts";
 import { VersionsPanel } from "./VersionsPanel";
@@ -1267,22 +1267,18 @@ function ItemView({
               {openThreads > 0 ? <span className={styles.barCount}>{openThreads}</span> : null}
             </button>
 
-            {owner ? (
-              <>
-                <span className={styles.barDivider} aria-hidden="true" />
-                <button
-                  type="button"
-                  className={`${styles.barButton} ${styles.barPrimary}`}
-                  disabled={itemConfirming}
-                  aria-label="Share"
-                  data-testid="pill-share"
-                  onClick={() => openShareDialog("people")}
-                >
-                  <ShareOutIcon size={14} className={styles.barPrimaryIcon} />
-                  <span className={styles.barPrimaryLabel}>Share</span>
-                </button>
-              </>
-            ) : null}
+            <span className={styles.barDivider} aria-hidden="true" />
+            <button
+              type="button"
+              className={`${styles.barButton} ${styles.barPrimary}`}
+              disabled={itemConfirming}
+              aria-label={owner ? "Share" : "Copy link"}
+              data-testid={owner ? "pill-share" : "pill-copy-link"}
+              onClick={() => openShareDialog("people")}
+            >
+              <ShareOutIcon size={14} className={styles.barPrimaryIcon} />
+              <span className={styles.barPrimaryLabel}>{owner ? "Share" : "Copy link"}</span>
+            </button>
             <AccountMenu compact />
           </div>
         </div>
@@ -1504,8 +1500,12 @@ function ItemView({
         ) : null}
       </div>
 
-      {sharingTab !== null ? (
-        <SharingDialog item={item} initialTab={sharingTab} onClose={() => setSharingTab(null)} />
+      {sharingTab !== null && !itemConfirming ? (
+        owner ? (
+          <SharingDialog item={item} initialTab={sharingTab} onClose={() => setSharingTab(null)} />
+        ) : (
+          <ItemLinkDialog item={item} onClose={() => setSharingTab(null)} />
+        )
       ) : null}
       {pagePermissionsOpen && item.kind === "html" ? (
         <PagePermissionsDialog
