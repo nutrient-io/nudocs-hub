@@ -7,7 +7,7 @@ test("empty library links to the read-only interactive Welcome artifact and neve
   await devSignIn(page, uniqueEmail("welcome"));
   await page.goto("/");
 
-  await expect(page.getByText("Nothing here yet")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Start with a template" })).toBeVisible();
   await expect(page.locator('input[type="file"]')).toHaveCount(0);
 
   const starter = page.getByTestId("welcome-starter-link");
