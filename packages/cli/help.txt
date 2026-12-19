@@ -1,6 +1,15 @@
 Usage: nudocs-hub <command> [options]  (short alias: nhub)
 
 Commands:
+  Local evaluation (macOS ARM64 tested, Linux, Intel Mac and Windows experimental)
+  doctor [--port <number>] [--verbose]
+                                Check local Docker, Compose, port and Hub health without starting services.
+  up [--port <number>] [--subnet <cidr>] [--verbose] [--upgrade]
+                                Start a loopback-only Hub via Docker Compose v2. Keeps the current login.
+                                Use --upgrade only after stopping, backing up and reviewing migrations.
+  stop [--verbose]              Stop this CLI's local evaluation Hub. Keep documents and settings.
+
+  Other commands
   self-update                   Update from HUB_RELEASE_URL, or show GitHub Releases instructions
   login [--url <hub url>] [--device | --token]
                                 Sign in via browser OAuth 2.1, device code (--device), or token (--token via HUB_TOKEN/stdin).

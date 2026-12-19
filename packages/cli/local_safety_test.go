@@ -1,0 +1,126 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestDockerPluginEnvironment(t *testing.T) {
+	keys := strings.Fields("ProgramFiles ProgramData ProgramW6432 SystemDrive windir PATHEXT ComSpec")
+	for _, key := range keys {
+		t.Setenv(key, "local-test-"+key)
+	}
+	env := strings.Join(dockerEnv(), "\n") + "\n"
+	for _, key := range keys {
+		if !strings.Contains(env, key+"=local-test-"+key+"\n") {
+			t.Errorf("missing %s", key)
+		}
+	}
+}
+
+func TestManagedLoopbackConflicts(t *testing.T) {
+	for _, host := range []string{"0.0.0.0", "::1", "::"} {
+		t.Run(host, func(t *testing.T) {
+			network := "tcp6"
+			if host == "0.0.0.0" {
+				network = "tcp4"
+			}
+			l, err := net.Listen(network, net.JoinHostPort(host, "0"))
+			if err != nil {
+				t.Skip("address family unavailable")
+			}
+			defer l.Close()
+			_, port, _ := net.SplitHostPort(l.Addr().String())
+			f, c := newLocalFixture(t)
+			if err := c.local("doctor", []string{"--port", port}, f.docker); err == nil {
+				t.Error("doctor missed active listener")
+			}
+			if host == "::1" {
+				conn, err := localHTTP.DialContext(t.Context(), "tcp", "hub.localhost:"+port)
+				if err == nil {
+					conn.Close()
+					t.Fatal("managed hostname should never dial ::1")
+				}
+			}
+		})
+	}
+}
+
+func TestLocalPublishingDestination(t *testing.T) {
+	for _, test := range []struct{ name, env, token, want string }{
+		{"stored", "", "", "https://company.example"},
+		{"env", "https://ci.example", "ignored-environment-value", "https://ci.example"},
+		{"invalid override", "https://ci.example", "", "HUB_URL"},
+		{"token without URL", "", "ignored-environment-value", "HUB_TOKEN"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f, c := newLocalFixture(t)
+			var notices bytes.Buffer
+			c.stderr = &notices
+			t.Setenv("HUB_URL", test.env)
+			t.Setenv("HUB_TOKEN", test.token)
+			old := config{URL: "https://company.example", Token: "aht.ignored-test-value"}
+			raw, _ := json.Marshal(old)
+			path := filepath.Join(c.configDir, "config.json")
+			if err := os.WriteFile(path, raw, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := c.local("up", []string{"--port", f.port}, f.docker); err != nil {
+				t.Fatal(err)
+			}
+			after, err := os.ReadFile(path)
+			log := notices.String() + c.stdout.(*bytes.Buffer).String()
+			if err != nil || !bytes.Equal(raw, after) || c.auth != nil || !strings.Contains(log, test.want) || !strings.Contains(log, "nhub login --url http://hub.localhost:"+f.port) || strings.Contains(log, "ignored-") {
+				t.Fatalf("wrong destination warning or login modified")
+			}
+		})
+	}
+}
+
+func TestLocalRequiresApprovalOnChange(t *testing.T) {
+	f, c := newLocalFixture(t)
+	if err := c.local("up", []string{"--port", f.port}, f.docker); err != nil {
+		t.Fatal(err)
+	}
+	original := localCompose
+	t.Cleanup(func() { localCompose = original })
+	localCompose += "# different distribution\n"
+	if err := c.local("up", nil, f.docker); err == nil || !strings.Contains(err.Error(), "--upgrade") || f.up != 1 {
+		t.Fatal("silent template change")
+	}
+	if err := c.local("up", []string{"--upgrade"}, f.docker); err == nil || f.up != 1 {
+		t.Fatal("upgraded while running")
+	}
+	if err := c.local("stop", nil, f.docker); err != nil {
+		t.Fatal(err)
+	}
+	// Stand in for a stopped managed service. The fixture reuses its HTTP server.
+	f.server.Close()
+	f2, _ := newLocalFixture(t)
+	f2.project = f.project
+	f2.port = f.port
+	if err := c.local("up", []string{"--upgrade"}, func(input string, args ...string) (string, error) {
+		if args[0] == "compose" && len(args) > 5 && (args[5] == "up" || args[5] == "port") {
+			return f2.docker(input, args...)
+		}
+		return f.docker(input, args...)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.local("up", nil, f2.docker); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPinnedLocalTemplate(t *testing.T) {
+	for _, fragment := range []string{"postgres:16-alpine@sha256:", "BLOB_VOLUME_ROOT: /var/lib/nudocs-hub/blobs\n", "nudocs-hub-oss@sha256:"} {
+		if !strings.Contains(localCompose, fragment) {
+			t.Errorf("missing pinned setting %q", fragment)
+		}
+	}
+}

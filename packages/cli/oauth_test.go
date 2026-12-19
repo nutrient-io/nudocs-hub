@@ -876,7 +876,9 @@ func TestRenditionPollRefreshesExpiringOAuth(t *testing.T) {
 	origTimeout := renditionWaitTimeout
 	origFloor := renditionPollFloor
 	origCap := renditionPollCap
-	renditionWaitTimeout = 80 * time.Millisecond
+	// The first real HTTP poll must finish before we take the lock in
+	// renditionSleep. The lock stays held for the entire remaining budget.
+	renditionWaitTimeout = time.Second
 	renditionPollFloor = 10 * time.Millisecond
 	renditionPollCap = 10 * time.Millisecond
 	defer func() {

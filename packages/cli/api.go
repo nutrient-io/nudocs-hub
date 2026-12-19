@@ -113,6 +113,7 @@ func sendWithClient(auth config, method, path string, body payload, timeout time
 		req.Header.Set("Content-Type", body.contentType)
 	}
 	client := http.Client{
+		Transport: hubTransport{},
 		CheckRedirect: func(next *http.Request, via []*http.Request) error {
 			if len(via) >= 10 || next.URL.Scheme != req.URL.Scheme || next.URL.Host != req.URL.Host {
 				return http.ErrUseLastResponse

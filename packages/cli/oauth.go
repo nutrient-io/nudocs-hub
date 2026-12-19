@@ -55,7 +55,8 @@ type protectedResourceMeta struct {
 }
 
 var oauthHTTP = &http.Client{
-	Timeout: 15 * time.Second,
+	Transport: hubTransport{},
+	Timeout:   15 * time.Second,
 	CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	},

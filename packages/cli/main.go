@@ -12,7 +12,8 @@ import (
 	"golang.org/x/term"
 )
 
-// Release builds set version from the CLI release tag.
+// Release builds set version from the CLI release tag. Keep the source-build
+// default aligned with the currently published installer until it changes.
 var version = "0.1.0"
 
 //go:embed help.txt
@@ -104,8 +105,9 @@ func (c *cli) run(args []string) int {
 			updateCh    <-chan string
 			cancelCheck context.CancelFunc
 		)
-		// Skip update checks on self-update and on wait (wait's final stderr line is the Next: cursor contract).
-		if args[0] != "self-update" && args[0] != "wait" {
+		// Local lifecycle commands do not use the logged-in Hub or its updater.
+		// The final stderr line of wait is reserved for its cursor.
+		if args[0] != "self-update" && args[0] != "wait" && args[0] != "up" && args[0] != "stop" && args[0] != "doctor" {
 			var checkCtx context.Context
 			checkCtx, cancelCheck = context.WithCancel(context.Background())
 			defer cancelCheck()
@@ -146,6 +148,7 @@ func (c *cli) run(args []string) int {
 }
 
 var commands = map[string]func(*cli, []string) error{
+	"up": localCommand("up"), "doctor": localCommand("doctor"), "stop": localCommand("stop"),
 	"self-update": (*cli).selfUpdate,
 	"login":       (*cli).login, "whoami": (*cli).whoami, "logout": (*cli).logout,
 	"publish": (*cli).publish, "update": (*cli).update, "rename": (*cli).rename, "get": (*cli).get,
