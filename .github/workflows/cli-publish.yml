@@ -1,0 +1,298 @@
+name: CLI publication
+run-name: CLI ${{ inputs.release }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Signed cli-vX.Y.Z tag at current main"
+        type: string
+        required: true
+
+permissions: {}
+
+env:
+  RELEASE_OWNER_IDS: ${{ vars.RELEASE_OWNER_IDS }}
+  RELEASE_SIGNING_KEYS: ${{ vars.RELEASE_SIGNING_KEYS }}
+  RELEASE_OWNER_TEAM: ${{ vars.RELEASE_OWNER_TEAM }}
+  ENABLE_CLI_RELEASES: ${{ vars.ENABLE_CLI_RELEASES }}
+  PUBLISH_GHCR: ${{ vars.PUBLISH_GHCR }}
+  REQUEST: ${{ inputs.release }}
+
+jobs:
+  prepare:
+    if: >-
+      github.repository == 'nutrient-io/nudocs-hub' &&
+      github.repository_id == '1498006441' &&
+      github.ref == 'refs/heads/main' && github.event.repository.private == false &&
+      github.event_name == 'workflow_dispatch' &&
+      vars.ENABLE_CLI_RELEASES == 'true' && vars.PUBLISH_GHCR == ''
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      revision: ${{ steps.build.outputs.revision }}
+      digest: ${{ steps.build.outputs.digest }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify CLI owner, tag and checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/cli_channels.py preflight
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: packages/cli/go.mod
+          cache: false
+      - name: Test and build
+        working-directory: packages/cli
+        run: |
+          (cd ../.. && node scripts/check-oss-hygiene.mjs)
+          go test ./...
+          test -s README.md
+          grep -Fxq "## [${REQUEST#cli-v}]" CHANGELOG.md
+          bash build-release.sh "${REQUEST#cli-v}"
+          test "$(dist/nudocs-hub-linux-amd64 --version)" = "hub ${REQUEST#cli-v}"
+      - name: Verify CLI inventory and record source
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/cli_channels.py prepare
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: verified-cli-${{ github.run_id }}-${{ github.run_attempt }}
+          path: packages/cli/dist/
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    needs: prepare
+    if: needs.prepare.outputs.artifact != ''
+    name: Review and publish CLI ${{ inputs.release }} (${{ needs.prepare.outputs.revision }})
+    environment: release-cli
+    concurrency:
+      group: nudocs-hub-cli-publication
+      queue: max
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: write
+    env:
+      APPROVED_REVISION: ${{ needs.prepare.outputs.revision }}
+      APPROVED_DIGEST: ${{ needs.prepare.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.artifact }}
+          path: packages/cli/dist/
+          merge-multiple: true
+      - name: Attach and verify release assets on GitHub
+        id: github_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: packages/cli
+        run: |
+          set -euo pipefail
+          python3 -B ../../scripts/cli_channels.py publish
+          export GITHUB_REF_NAME="$REQUEST"
+          # One exact inventory for initial uploads, resumes and byte verification.
+          release_files=(
+            dist/{nudocs-hub,hub}-{linux,darwin}-{amd64,arm64}
+            dist/{nudocs-hub,hub}-windows-{amd64,arm64}.exe
+            dist/SHA256SUMS dist/LICENSE dist/NOTICE dist/THIRD-PARTY-NOTICES.txt
+          )
+          for f in "${release_files[@]}"; do test -s "$f"; done
+
+          # Structured REST lookup over all releases (including drafts) cleanly separates API/auth
+          # failures from genuine absence instead of relying on heuristic stderr parsing.
+          all_releases=$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases")
+          matches=$(printf '%s' "$all_releases" | jq -c --arg tag "$GITHUB_REF_NAME" '[.[][] | select(.tag_name == $tag)]')
+          match_count=$(printf '%s' "$matches" | jq 'length')
+          if [ "$match_count" -gt 1 ]; then
+            echo "ERROR: multiple GitHub releases found for tag ${GITHUB_REF_NAME} (${match_count})" >&2
+            exit 1
+          fi
+
+          export CLI_RELEASE_BUILD_SHA
+          CLI_RELEASE_BUILD_SHA=$(git rev-parse HEAD)
+          bash verify-github-release.sh verify-tag
+
+          download_release_asset_by_id() {
+            local asset_id="$1"
+            local dest_path="$2"
+            gh api -H "Accept: application/octet-stream" \
+              "repos/${GITHUB_REPOSITORY}/releases/assets/${asset_id}" > "$dest_path"
+          }
+
+          is_draft="false"
+          expected_release_id=""
+          upload_base=""
+          if [ "$match_count" -eq 0 ]; then
+            # Re-verify remote tag resolves to CLI_RELEASE_BUILD_SHA immediately before creating the draft,
+            # and pass CLI_RELEASE_BUILD_SHA as target_commitish so GitHub never falls back to the default branch.
+            bash verify-github-release.sh verify-tag
+            created_json=$(gh api -X POST "repos/${GITHUB_REPOSITORY}/releases" \
+              -f tag_name="$GITHUB_REF_NAME" \
+              -f target_commitish="$CLI_RELEASE_BUILD_SHA" \
+              -f name="nudocs-hub ${GITHUB_REF_NAME#cli-v}" \
+              -F draft=true \
+              -F prerelease=false \
+              -f body="The NuDocs Hub CLI publishes files, reads feedback and requests approvals from a terminal or an agent with shell access.
+
+            Binaries are available for macOS, Linux and Windows on AMD64 and ARM64. Check downloads against \`SHA256SUMS\`. The macOS and Linux installer verifies the checksum and installs \`nudocs-hub\` and its alias \`nhub\`. See the [CLI installation guide](https://github.com/$GITHUB_REPOSITORY/blob/$REQUEST/packages/cli/README.md) and [CLI changes](https://github.com/$GITHUB_REPOSITORY/blob/$REQUEST/packages/cli/CHANGELOG.md) for this tag.
+
+            Local Docker commands were exercised on macOS ARM64. Local Docker management on Windows, Linux and Intel Macs is experimental. The macOS binaries are not notarized.
+
+            Licensed under Apache 2.0. See \`THIRD-PARTY-NOTICES.txt\` for dependency notices.")
+            expected_release_id=$(printf '%s' "$created_json" | jq -r '.id')
+            upload_base=$(printf '%s' "$created_json" | jq -r '.upload_url | sub("\\{.*$"; "")')
+            if [ -z "$expected_release_id" ] || [ "$expected_release_id" = "null" ] || [ -z "$upload_base" ] || [ "$upload_base" = "null" ]; then
+              echo "ERROR: release creation response missing id or upload_url for ${GITHUB_REF_NAME}" >&2
+              exit 1
+            fi
+            is_draft="true"
+            for f in "${release_files[@]}"; do
+              # Re-verify tag commit and exact release draft state immediately before EACH asset upload.
+              bash verify-github-release.sh upload-draft-asset "$expected_release_id" "$f"
+            done
+          else
+            release_json=$(printf '%s' "$matches" | jq -c '.[0]')
+            expected_release_id=$(printf '%s' "$release_json" | jq -r '.id')
+            upload_base=$(printf '%s' "$release_json" | jq -r '.upload_url | sub("\\{.*$"; "")')
+            is_draft=$(printf '%s' "$release_json" | jq -r '.draft')
+            is_prerelease=$(printf '%s' "$release_json" | jq -r '.prerelease')
+            if [ "$is_prerelease" != "false" ]; then
+              echo "ERROR: existing GitHub release ${GITHUB_REF_NAME} (id=${expected_release_id}) is marked prerelease; refusing to modify assets or publish" >&2
+              exit 1
+            fi
+            rm -rf existing-assets
+            mkdir -p existing-assets
+            missing=()
+            for f in "${release_files[@]}"; do
+              base=$(basename "$f")
+              asset_meta=$(printf '%s' "$release_json" | jq -c --arg name "$base" '[.assets[] | select(.name == $name)]')
+              asset_count=$(printf '%s' "$asset_meta" | jq 'length')
+              if [ "$asset_count" -eq 0 ]; then
+                missing+=("$f")
+                continue
+              fi
+              if [ "$asset_count" -gt 1 ]; then
+                echo "ERROR: multiple assets named ${base} on release ${GITHUB_REF_NAME} (id=${expected_release_id})" >&2
+                exit 1
+              fi
+              asset_state=$(printf '%s' "$asset_meta" | jq -r '.[0].state')
+              asset_size=$(printf '%s' "$asset_meta" | jq -r '.[0].size')
+              asset_id=$(printf '%s' "$asset_meta" | jq -r '.[0].id')
+              if [ "$asset_state" = "starter" ] && [ "$asset_size" = "0" ] && [ "$is_draft" = "true" ]; then
+                # Recheck tag, draft state, AND fresh asset id/name/state/size before deleting:
+                # if the upload finished in the meantime, preserve and byte-compare it instead.
+                cleanup_outcome=$(bash verify-github-release.sh cleanup-starter-asset "$expected_release_id" "$asset_id" "$base")
+                if [ "$cleanup_outcome" = "uploaded" ]; then
+                  echo "Starter asset ${base} (id=${asset_id}) finished uploading on fresh read; verifying bytes instead of deleting"
+                  download_release_asset_by_id "$asset_id" "existing-assets/${base}"
+                else
+                  echo "Cleaned up interrupted zero-byte starter asset ${base} (id=${asset_id}, outcome=${cleanup_outcome}) on draft release ${GITHUB_REF_NAME}"
+                  missing+=("$f")
+                fi
+              elif [ "$asset_state" = "uploaded" ]; then
+                download_release_asset_by_id "$asset_id" "existing-assets/${base}"
+              else
+                echo "ERROR: unexpected asset state=${asset_state} size=${asset_size} for ${base} (draft=${is_draft}); refusing overwrite" >&2
+                exit 1
+              fi
+            done
+            for f in "${release_files[@]}"; do
+              base=$(basename "$f")
+              if [ -f "existing-assets/${base}" ]; then
+                if ! cmp -s "$f" "existing-assets/${base}"; then
+                  echo "ERROR: existing GitHub release asset ${base} differs from newly built bytes; refusing destructive overwrite" >&2
+                  exit 1
+                fi
+              fi
+            done
+            if [ "${#missing[@]}" -gt 0 ]; then
+              if [ "$is_draft" != "true" ]; then
+                echo "ERROR: already-published release ${GITHUB_REF_NAME} (id=${expected_release_id}) is missing ${#missing[@]} asset(s); refusing unverified mutation of a public release" >&2
+                exit 1
+              fi
+              for f in "${missing[@]}"; do
+                # Re-verify tag commit and exact release draft state immediately before EACH missing upload.
+                bash verify-github-release.sh upload-draft-asset "$expected_release_id" "$f"
+              done
+            fi
+          fi
+
+          # Fetch the verified release by immutable ID, require the exact expected filenames
+          # (rejecting any extra/unexpected asset on a resumed draft), record their verified
+          # (name:id:uploaded) snapshot, and download each asset by its verified asset ID.
+          export CLI_RELEASE_ID="$expected_release_id"
+          gh api "repos/${GITHUB_REPOSITORY}/releases/${expected_release_id}" > release-verified.json
+          if [ "$(jq -r '.id' release-verified.json)" != "$expected_release_id" ] || [ "$(jq -r '.tag_name' release-verified.json)" != "$GITHUB_REF_NAME" ]; then
+            echo "ERROR: release identity mismatch during asset verification for ${GITHUB_REF_NAME} (expected id=${expected_release_id})" >&2
+            exit 1
+          fi
+          : > expected-asset-names.txt
+          for f in "${release_files[@]}"; do
+            basename "$f" >> expected-asset-names.txt
+          done
+          bash verify-github-release.sh snapshot-assets release-verified.json expected-asset-names.txt release-verified-assets.json
+
+          rm -rf release-assets
+          mkdir -p release-assets
+          while IFS=$'\t' read -r base asset_id asset_state; do
+            if [ "$asset_state" != "uploaded" ] || [ -z "$base" ] || [ -z "$asset_id" ]; then
+              echo "ERROR: invalid snapshot entry ${base}:${asset_id}:${asset_state}" >&2
+              exit 1
+            fi
+            download_release_asset_by_id "$asset_id" "release-assets/${base}"
+          done < <(jq -r '.[] | "\(.name)\t\(.id)\t\(.state)"' release-verified-assets.json)
+          (cd release-assets && sha256sum --check SHA256SUMS)
+          for f in "${release_files[@]}"; do
+            base=$(basename "$f")
+            if ! cmp -s "$f" "release-assets/${base}"; then
+              echo "ERROR: downloaded GitHub release asset ${base} differs from locally built bytes; refusing publication" >&2
+              exit 1
+            fi
+          done
+
+          if [ "$is_draft" = "true" ]; then
+            # Re-verify remote tag commit, release identity, draft/prerelease state, AND exact
+            # verified (name, id, uploaded) snapshot immediately BEFORE publishing.
+            bash verify-github-release.sh verify-release true release-verified-assets.json
+            python3 -B ../../scripts/cli_channels.py publish
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${expected_release_id}" \
+              -F draft=false -f make_latest=false >/dev/null
+          fi
+          # Re-verify remote tag commit, published release identity, AND exact verified asset IDs
+          # immediately AFTER publishing and before bucket promotion.
+          bash verify-github-release.sh verify-release false release-verified-assets.json
+          {
+            echo "release_id=${expected_release_id}"
+            echo "build_sha=${CLI_RELEASE_BUILD_SHA}"
+          } >> "$GITHUB_OUTPUT"
+      - name: Publish binaries and latest manifest to object storage (optional)
+        if: ${{ github.event.repository.private == false && vars.CLI_RELEASE_BUCKET != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLI_RELEASE_BUCKET: ${{ vars.CLI_RELEASE_BUCKET }}
+          CLI_RELEASE_ID: ${{ steps.github_release.outputs.release_id }}
+          CLI_RELEASE_BUILD_SHA: ${{ steps.github_release.outputs.build_sha }}
+          CLI_RELEASE_VERIFIED_ASSETS_FILE: release-verified-assets.json
+          AWS_ACCESS_KEY_ID: ${{ secrets.CLI_RELEASE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.CLI_RELEASE_SECRET_ACCESS_KEY }}
+        working-directory: packages/cli
+        run: |
+          python3 -B ../../scripts/cli_channels.py publish
+          export GITHUB_REF_NAME="$REQUEST"
+          bash publish-release.sh "${GITHUB_REF_NAME#cli-v}" release-assets

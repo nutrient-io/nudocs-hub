@@ -20,6 +20,16 @@ def digest(data):
     return "sha256:" + hashlib.sha256(data).hexdigest()
 
 
+def check_runtime_metadata(config, revision, version):
+    labels = config["Labels"]
+    require(labels["org.opencontainers.image.version"] == version, "Wrong release version")
+    require(labels["org.opencontainers.image.source"] ==
+            "https://github.com/nutrient-io/nudocs-hub", "Wrong source repository")
+    for key, expected in (("APP_VERSION", version), ("GIT_SHA", revision[:7])):
+        entries = [v for v in config["Env"] if v.startswith(key + "=")]
+        require(entries == [key + "=" + expected], "Wrong or ambiguous runtime " + key)
+
+
 def check_image(archive, revision, version=None):
     members = {m.name.removeprefix("./"): m for m in archive if m.isfile()}
 
@@ -61,8 +71,7 @@ def check_image(archive, revision, version=None):
         require(labels["org.opencontainers.image.revision"] == revision, "Wrong revision")
         require(labels["org.opencontainers.image.licenses"] == "Apache-2.0", "Wrong license")
         if version is not None:
-            require(labels["org.opencontainers.image.version"] == version, "Wrong release version")
-            require("APP_VERSION=" + version in config["config"]["Env"], "Wrong runtime version")
+            check_runtime_metadata(config["config"], revision, version)
         files = {}
         for layer in manifest["layers"]:
             with tarfile.open(fileobj=io.BytesIO(blob(layer)), mode="r|*") as fs:

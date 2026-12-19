@@ -22,7 +22,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   # A newer push to a branch replaces the run for the older one. Never on main: every merge
   # keeps its own completed run.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -51,7 +51,7 @@ jobs:
       - name: Go CLI formatting and unit tests
         working-directory: packages/cli
         run: |
-          test -z "$(gofmt -l *.go)"
+          test -z "$(gofmt -l ./*.go)"
           go test ./...
           go vet ./...
       - name: pnpm (the version in package.json's packageManager)
@@ -60,7 +60,8 @@ jobs:
       - id: install
         run: pnpm install --frozen-lockfile
       - run: pnpm audit --prod
-      - run: bash scripts/test-release-archive.sh
+      - name: Test application and CLI publication policies and archive retries offline
+        run: python3 -B scripts/test_release_channels.py
       # The three checks below each run whatever the others did, so one run reports every
       # failing check, not only the first.
       - run: pnpm lint

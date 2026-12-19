@@ -1,0 +1,128 @@
+# Retire the previous release.yml workflow ID before activating this one.
+# Owner dispatch and protected environment review are separate decisions.
+name: Application channels
+run-name: ${{ inputs.repair_alias_from && 'Repair' || 'Application' }} ${{ inputs.release }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Signed vX.Y.Z or vX.Y.Z-beta.N tag at the current main tip"
+        type: string
+        required: true
+      repair_alias_from:
+        description: "Recovery only. Existing alias digest or absent (first beta), plus resume_digest"
+        type: string
+        required: false
+      beta_run_id:
+        description: "Stable only. Successful beta publication run ID after 48 hours"
+        type: string
+        required: false
+      resume_digest:
+        description: "To reuse a draft archive, enter the previous verified sha256:… index digest"
+        type: string
+        required: false
+
+permissions: {}
+
+env:
+  REPAIR_ALIAS_FROM: ${{ inputs.repair_alias_from }}
+  ENABLE_OSS_REPAIR: ${{ vars.ENABLE_OSS_REPAIR }}
+  BETA_RUN_ID: ${{ inputs.beta_run_id }}
+  RELEASE_OWNER_TEAM: ${{ vars.RELEASE_OWNER_TEAM }}
+  RELEASE_OWNER_IDS: ${{ vars.RELEASE_OWNER_IDS }}
+  RELEASE_SIGNING_KEYS: ${{ vars.RELEASE_SIGNING_KEYS }}
+  ENABLE_OSS_CHANNELS: ${{ vars.ENABLE_OSS_CHANNELS }}
+  ENABLE_OSS_STABLE: ${{ vars.ENABLE_OSS_STABLE }}
+  PUBLISH_GHCR: ${{ vars.PUBLISH_GHCR }}
+  REQUEST: ${{ inputs.release }}
+  RESUME_DIGEST: ${{ inputs.resume_digest }}
+
+jobs:
+  prepare:
+    if: >-
+      github.repository == 'nutrient-io/nudocs-hub' &&
+      github.repository_id == '1498006441' &&
+      github.ref == 'refs/heads/main' && github.event.repository.private == false &&
+      github.event_name == 'workflow_dispatch' &&
+      vars.ENABLE_OSS_CHANNELS == 'true' && vars.PUBLISH_GHCR == ''
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+      revision: ${{ steps.build.outputs.revision }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Prepare clean multi-platform build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user-static binfmt-support skopeo
+      - name: Check source and prepare verified OCI archive
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/release_channels.py prepare
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        if: steps.build.outputs.built == 'true'
+        with:
+          name: verified-oci-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verified/
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: prepare
+    if: needs.prepare.outputs.version != ''
+    name: Review and publish ${{ needs.prepare.outputs.version }} (${{ needs.prepare.outputs.revision }})
+    environment: release
+    concurrency:
+      group: nudocs-hub-oss-publication
+      queue: max
+    permissions:
+      actions: read
+      contents: write
+      packages: none
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Install verification tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user-static binfmt-support skopeo
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.prepare.outputs.artifact != ''
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.artifact }}
+          path: ${{ runner.temp }}/verified
+          merge-multiple: true
+      - name: Recheck approval, source and bytes before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_VERSION: ${{ needs.prepare.outputs.version }}
+          APPROVED_REVISION: ${{ needs.prepare.outputs.revision }}
+          APPROVED_DIGEST: ${{ needs.prepare.outputs.digest }}
+          OSS_PUBLISH_USER: ${{ secrets.OSS_PUBLISH_USER }}
+          OSS_PUBLISH_TOKEN: ${{ secrets.OSS_PUBLISH_TOKEN }}
+        run: python3 -B scripts/release_channels.py publish

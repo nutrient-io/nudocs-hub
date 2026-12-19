@@ -5,8 +5,8 @@ All notable changes to **NuDocs Hub** (`nudocs-hub`) are documented in this file
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and NuDocs Hub follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html):
 
-- **Application releases** use `vX.Y.Z` tags (handled by `.github/workflows/release.yml`, attaching a verified multi-architecture OSS archive and optionally publishing it to GHCR).
-- **Standalone Go CLI releases** use `cli-vX.Y.Z` tags (handled separately by `.github/workflows/cli-release.yml`).
+- **Application releases** use signed `vX.Y.Z` or `vX.Y.Z-beta.N` tags. See [release channels](docs/RELEASE-CHANNELS.md) for approval, verification and recovery.
+- **Standalone Go CLI releases** use `cli-vX.Y.Z` tags (approved separately by `.github/workflows/cli-publish.yml`).
 
 ## [Unreleased]
 
