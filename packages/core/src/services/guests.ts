@@ -411,7 +411,7 @@ export async function resolveGuestAccess(
 export async function readGuestVersionBytes(
   deps: CoreDeps,
   rawToken: string,
-  opts: { forDownload: boolean },
+  opts: { forDownload: boolean; beforeRead?: (access: GuestItemAccess, size: number) => Promise<void> },
 ): Promise<{
   access: GuestItemAccess;
   bytes: Uint8Array;
@@ -435,6 +435,7 @@ export async function readGuestVersionBytes(
     .limit(1);
 
   if (!blobRow) throw new NotFoundError("version content");
+  await opts.beforeRead?.(access, blobRow.size);
   const ref = { namespace: access.orgId, sha256: blobRow.sha256, size: blobRow.size };
   const bytes = verifyBlob(ref, await deps.blobs.get(ref));
   return {

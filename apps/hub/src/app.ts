@@ -104,7 +104,7 @@ import {
 } from "./people.js";
 import { type PresenceMode, PresenceStore } from "./presence.js";
 import { PUBLISH_UPLOAD_PATH, publishUpload } from "./publish-upload.js";
-import { HtmlRenderError, prepareHubHtml } from "./render-html.js";
+import { HtmlRenderError, prepareHubHtml, reservePreviewInput } from "./render-html.js";
 import { setupGuideRoutes } from "./setup-guide.js";
 import type { SlackEvents } from "./slack.js";
 import type { SlackPosts } from "./slack-posts.js";
@@ -2595,18 +2595,40 @@ export function createApp(opts: AppOptions) {
   // Guests can see only the current version. Recheck the link after the worker finishes,
   // including on refusal, before returning either the preview or its fallback card.
   async function prepareGuestHtml(rawToken: string, signal: AbortSignal) {
-    const data = await readGuestVersionBytes(deps, rawToken, { forDownload: false });
-    if (data.access.item.kind !== "html") throw invalid("guest render is for html items only");
+    let versionId: string | undefined;
+    let release: (() => void) | undefined;
     let html: string | undefined;
     let unavailable: HttpError | undefined;
     try {
-      html = (await prepareHubHtml(new TextDecoder().decode(data.bytes), { mode: "static" }, signal)).html;
+      // Retain the version for reauthorization, not the blob, while the worker runs.
+      const { orgId, item, source } = await readGuestVersionBytes(deps, rawToken, {
+        forDownload: false,
+        async beforeRead(access, size) {
+          if (access.item.kind !== "html") throw invalid("guest render is for html items only");
+          versionId = access.item.versionId;
+          release = await reservePreviewInput(size, signal);
+        },
+      }).then(({ access, bytes }) => ({
+        orgId: access.orgId,
+        item: access.item,
+        source: new TextDecoder().decode(bytes),
+      }));
+      const prepared = await prepareHubHtml(source, { mode: "static" }, signal, {
+        orgId,
+        itemId: item.id,
+        versionId: item.versionId,
+        dataClass: item.dataClass,
+        audience: "guest",
+      });
+      html = prepared.html;
     } catch (err) {
       if (err instanceof HtmlRenderError) unavailable = ops.renderUnavailable(ctx, err);
       else if (!(err instanceof StaticSanitiseError)) throw err;
+    } finally {
+      release?.();
     }
     const access = await resolveGuestAccess(deps, rawToken, { auditOpen: false });
-    if (access.item.versionId !== data.access.item.versionId) throw new NotFoundError("guest link");
+    if (access.item.versionId !== versionId) throw new NotFoundError("guest link");
     return { access, html, unavailable };
   }
 
@@ -2710,7 +2732,7 @@ export function createApp(opts: AppOptions) {
       const prepared = await prepareGuestHtml(rawToken, c.req.raw.signal);
       access = prepared.access;
       staticHtml = prepared.html;
-      retryHtml = !!prepared.unavailable;
+      retryHtml = prepared.unavailable?.status === 503;
     } else if (
       (access.item.kind === "docx" || access.item.kind === "xlsx") &&
       ops.hasGuestPdfPreview(ctx.renditions, access.item.kind, access.item.dataClass)

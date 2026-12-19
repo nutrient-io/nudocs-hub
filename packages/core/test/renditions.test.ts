@@ -669,37 +669,52 @@ describe("getOrBuildRendition", () => {
 
   it("keeps its lease through a slow producer and a slow store: a second reader meanwhile calls nothing (position 1)", async () => {
     const blobs = new HookedBlobs();
-    const { w, deps, item } = await setup(["alice", "bob"], blobs);
+    const { w, deps, item, version } = await setup(["alice", "bob"], blobs);
     await setGrant(deps, w.alice, item.id, {
       principalType: "user",
       principalId: w.bob.userId,
       role: "viewer",
     });
     const producer = new FakeProducer("fake_slow_lease");
-    const leaseMs = 300;
-    // The producer and the store each take several lease lengths.
-    producer.delayMs = 1_000;
-    let stores = 0;
-    blobs.beforePut = async () => {
-      stores++;
-      await new Promise((r) => setTimeout(r, 1_000));
-    };
-    const started = Date.now();
-    const first = getOrBuildRendition(deps, w.alice, item.id, null, options(producer, { leaseMs }));
+    const leaseMs = 3_000;
     const others: string[] = [];
-    // At these times from the start (inside the producer call, then inside the store), however
-    // long the first reader took: a sleep after it would drift past the build under load.
-    for (const at of [700, 1_600]) {
-      await new Promise((r) => setTimeout(r, Math.max(0, started + at - Date.now())));
-      // Bounded, so a broken rule fails on the assertion below rather than on the test timeout.
+    // Hold each stage until Postgres observes an actual extension by the
+    // original builder. Sleeping for a lease period races the renewal timer.
+    const lease = async () => {
+      const [row] = await t.handle.sql<
+        { id: string; until: string }[]
+      >`SELECT lease_id AS id, extract(epoch FROM lease_until)::text AS until
+         FROM renditions WHERE version_id = ${version.id} AND status = 'pending'`;
+      if (!row?.id) throw new Error("expected a live lease");
+      return row;
+    };
+    const checkReader = async () => {
+      const before = await lease();
+      await expect
+        .poll(
+          async () => {
+            const after = await lease();
+            return after.id === before.id && Number(after.until) > Number(before.until);
+          },
+          { timeout: 6_000, interval: 50 },
+        )
+        .toBe(true);
       const r = await within(
         3_000,
         getOrBuildRendition(deps, w.bob, item.id, null, options(producer, { leaseMs, waitMs: 0 })),
       );
       others.push(r === TIMED_OUT ? "timed out" : r.status);
-    }
+    };
+    producer.during = async () => {
+      if (producer.calls.length === 1) await checkReader();
+    };
+    let stores = 0;
+    blobs.beforePut = async () => {
+      if (++stores === 1) await checkReader();
+    };
+    const first = getOrBuildRendition(deps, w.alice, item.id, null, options(producer, { leaseMs }));
+    const done = await within(20_000, first);
     expect(others, "inside the producer call, then inside the store").toEqual(["pending", "pending"]);
-    const done = await within(5_000, first);
     expect(done === TIMED_OUT ? "timed out" : done.status).toBe("ready");
     expect(producer.calls).toHaveLength(1);
     expect(stores).toBe(1);
