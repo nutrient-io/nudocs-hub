@@ -161,7 +161,7 @@ import {
 import type { Config } from "./config.js";
 import { HttpError, invalid } from "./errors.js";
 import { activeOidcIssuer } from "./oidc.js";
-import { HtmlRenderError, prepareHubHtml } from "./render-html.js";
+import { HtmlRenderError, prepareHubHtml, reservePreviewInput } from "./render-html.js";
 import { MAX_CONCURRENT_BACKGROUND_RENDITIONS, type RenditionBuilds } from "./rendition-builds.js";
 import { SlackPostRefused, type SlackPosts } from "./slack-posts.js";
 import { assertBytesMatchKind, type Kind, normalizeTitle, STORED_MEDIA_TYPE } from "./validate.js";
@@ -2073,6 +2073,11 @@ export const CANNOT_RENDER_STATIC = new HttpError(
 /** Log only the worker's fixed reason code. Never include the document, guest token or worker error. */
 export function renderUnavailable(ctx: OpsContext, err: HtmlRenderError): HttpError {
   (ctx.log ?? console).warn(`hub: HTML preview unavailable (${err.reason})`);
+  if (err.reason === "input_limit") {
+    return new HttpError(413, "too_large", "HTML exceeds the preview size limit.", {
+      "Cache-Control": "no-store",
+    });
+  }
   return new HttpError(503, "unavailable", "HTML preview temporarily unavailable. Try again in a moment.", {
     "Retry-After": "5",
     "Cache-Control": "no-store",
@@ -2109,6 +2114,7 @@ export async function render(
     const r = await readVersionPrepared(ctx.deps, principal, itemId, versionId, {
       purpose: "open",
       actorVerification,
+      reserveInput: (size) => reservePreviewInput(size, signal),
       accept: (item) => {
         if (item.kind !== "html") throw invalid("only html items are rendered in the sandbox");
       },
@@ -2132,6 +2138,13 @@ export async function render(
           html,
           { mode, capabilities, contentOrigin, commentAnchors },
           signal,
+          {
+            orgId: item.orgId,
+            itemId: item.id,
+            versionId: version.id,
+            dataClass: item.dataClass,
+            audience: "member",
+          },
         );
         signal?.throwIfAborted();
         return { prepared, declared, capabilities, contentOrigin };
