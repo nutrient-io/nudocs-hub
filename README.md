@@ -108,7 +108,7 @@ When finished, `docker compose -f docker-compose.local.yml down` stops the local
 
 **NuDocs Hub 0.1.4 ships one image**, `ghcr.io/nutrient-io/nudocs-hub-oss:0.1.4`, for Linux AMD64 and ARM64. It includes interactive HTML review, read-only browser PDF preview and downloads of original Office files. It works without a Nutrient account.
 
-The `latest` tag tracks the current stable release. For a reproducible deployment, [verify the multi-platform index](CONTRIBUTING.md#container-release-verification) from the [0.1.4 release archive](https://github.com/nutrient-io/nudocs-hub/releases/tag/v0.1.4). Set `NUDOCS_HUB_IMAGE` to `ghcr.io/nutrient-io/nudocs-hub-oss@` followed by the full `sha256:` digest printed by the verifier.
+The `latest` tag tracks the current stable release. For a reproducible deployment, [verify the multi-platform index](CONTRIBUTING.md#container-release-verification) from the [0.1.4 release archive](https://github.com/nutrient-io/nudocs-hub/releases/tag/v0.1.4). Set `NUDOCS_HUB_IMAGE` to `ghcr.io/nutrient-io/nudocs-hub-oss@` followed by the full `sha256:` value on the verifier’s `digest=` line. The lines labeled `Verified linux/amd64` and `Verified linux/arm64` identify individual architectures.
 
 For server-side conversions, add a Nutrient Cloud API key with access to the DWS build endpoint. **Review [what leaves your Hub](docs/NUTRIENT-DWS.md) before adding a key.** In the self-hosted stack, a key enables conversions of eligible `working` items by default, including HTML for cover images. Set `DWS_RENDITIONS=0` to disable them. The local demo requires explicit opt-in with `DWS_RENDITIONS=1`. Hub excludes `customer` items from DWS.
 
