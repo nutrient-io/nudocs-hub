@@ -130,8 +130,35 @@ describe("htmlToMarkdown", () => {
     const value = String.raw`a\|b`;
     const out = md(`<table><tr><th>Text</th><th>Code</th><th>Next</th></tr>
       <tr><td>${value}</td><td><code>${value}</code></td><td>intact</td></tr></table>`);
-    // GFM consumes one backslash to quote the pipe, then parses escapes in text but not code.
-    expect(out).toBe("| Text | Code | Next |\n| --- | --- | --- |\n| a\\\\\\|b | `a\\\\|b` | intact |\n");
+    // Preserve the literal text, even in readers that split cells before parsing backticks.
+    const escaped = `a${"\\".repeat(3)}|b`;
+    expect(out).toBe(`| Text | Code | Next |\n| --- | --- | --- |\n| ${escaped} | ${escaped} | intact |\n`);
+  });
+
+  it("keeps preformatted table pipes inside the cell, even when code is nested", () => {
+    for (const tag of ["pre", "pre-code"]) {
+      for (let n = 0; n <= 5; n++) {
+        const value = `a${"\\".repeat(n)}|b`;
+        const pre = tag === "pre" ? `<pre>${value}</pre>` : `<pre><code>${value}</code></pre>`;
+        const result = md(`<table><tr><td>${pre}</td><td>intact</td></tr></table>`);
+        const cell = n % 2 ? `a${"\\".repeat(2 * n + 1)}|b` : `\`\`\` a${"\\".repeat(n + 1)}|b \`\`\``;
+        expect(result).toContain(`| ${cell} | intact |`);
+        expect(md(pre)).toBe(`\`\`\`\n${value}\n\`\`\`\n`);
+      }
+    }
+  });
+
+  it("uses escaped text only for ambiguous inline code in a table", () => {
+    for (const tag of ["code", "kbd", "samp", "tt"]) {
+      for (let n = 0; n <= 5; n++) {
+        const value = `a${"\\".repeat(n)}|b`;
+        const inline = `<${tag}>${value}</${tag}>`;
+        expect(md(inline)).toBe(`\`${value}\`\n`);
+        const out = md(`<table><tr><td><b>${inline}</b></td><td>intact</td></tr></table>`);
+        const cell = n % 2 ? `a${"\\".repeat(2 * n + 1)}|b` : `\`a${"\\".repeat(n + 1)}|b\``;
+        expect(out).toContain(`| **${cell}** | intact |`);
+      }
+    }
   });
 
   it("writes a table inside a table cell as the inner cells' text", () => {
