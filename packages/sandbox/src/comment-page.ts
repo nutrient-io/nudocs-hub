@@ -23,6 +23,7 @@ export const COMMENT_PAGE_SCRIPT = String.raw`(() => {
   const isLink = Function.prototype.call.bind(Element.prototype.matches);
   const trim = Function.prototype.call.bind(String.prototype.trim);
   const startsWith = Function.prototype.call.bind(String.prototype.startsWith);
+  const hypot = Math.hypot;
   const linkPrefix = ${JSON.stringify(LINK_ACTIVATION_PREFIX)};
   const clamp = (n) => Math.round(Math.max(0, Math.min(1, n)) * 10000) / 10000;
   // Room after the page's last line while the app's floating dock is at the bottom (56px off
@@ -292,29 +293,76 @@ export const COMMENT_PAGE_SCRIPT = String.raw`(() => {
     hadSelection = true;
     send({ kind: "selection", quote: text.exact, anchor: { ...anchor, text }, x: round(cx), y: round(cy) });
   }
+  let tap = null;
+  let trailing = null;
   function setPlacement(request) {
+    tap = null;
     placement = request;
     cursorStyle?.remove();
     if (request === null) return;
     clearSelectionNotice();
     cursorStyle = document.createElement("style");
-    cursorStyle.textContent = "* { cursor: crosshair !important } iframe { pointer-events: none !important }";
+    cursorStyle.textContent = "* { cursor: crosshair !important } iframe { pointer-events: none !important } " +
+      "@media (pointer: coarse) { * { cursor: pointer !important } }";
     document.head?.appendChild(cursorStyle);
   }
+  // A pen or finger can finish a tap without a click. Let native scrolling
+  // proceed, then discard compatibility mouse events for that gesture only.
   function intercept(event) {
-    if (placement === null || !event.isTrusted) return;
+    if (!event.isTrusted) return;
+    if (event.type === "pointerdown") trailing = null;
+    if (trailing && !startsWith(event.type, "pointer") && event.detail > 0 &&
+        event.timeStamp - trailing.at < 800 &&
+        hypot(event.clientX - trailing.x, event.clientY - trailing.y) <= 16) {
+      event.stopImmediatePropagation();
+      preventDefault(event);
+      if (event.type === "click") trailing = null;
+      return;
+    }
+    if (placement === null) return;
     event.stopImmediatePropagation();
-    if (event.type === "mousedown" || event.type === "click") event.preventDefault();
-    if (event.type !== "click" || !(event.target instanceof Element)) return;
+    if (event.type === "mousedown" || event.type === "click") preventDefault(event);
+    if (startsWith(event.type, "pointer") && (event.pointerType === "touch" || event.pointerType === "pen")) {
+      if (event.type === "pointerdown") {
+        tap = event.isPrimary && event.button === 0
+          ? { id: event.pointerId, x: event.clientX, y: event.clientY, target: event.target }
+          : null;
+        return;
+      }
+      if (event.type === "pointercancel") { tap = null; return; }
+      if (tap && (event.pointerId !== tap.id ||
+          hypot(event.clientX - tap.x, event.clientY - tap.y) > 12)) tap = null;
+      if (event.type !== "pointerup") return;
+      trailing = { x: event.clientX, y: event.clientY, at: event.timeStamp };
+      const start = tap;
+      tap = null;
+      if (!start || start.target !== event.target || event.clientX < 0 || event.clientY < 0 ||
+          event.clientX >= innerWidth || event.clientY >= innerHeight) return;
+    } else if (event.type !== "click") return;
+    if (!(event.target instanceof Element)) return;
     const rect = event.target.getBoundingClientRect();
-    const keyboard = event.detail === 0;
+    const keyboard = event.type === "click" && event.detail === 0;
     const x = keyboard ? Math.max(0, Math.min(innerWidth, rect.left + rect.width / 2)) : event.clientX;
     const y = keyboard ? Math.max(0, Math.min(innerHeight, rect.top + rect.height / 2)) : event.clientY;
     const request = placement;
     setPlacement(null);
     send({ kind: "picked", request, anchor: anchorAt(event.target, x, y), x, y });
   }
-  for (const name of ["pointerdown", "pointerup", "mousedown", "mouseup", "click"]) {
+  addEventListener("scroll", () => { tap = null; }, true);
+  // A browser may deliver touchend after pointerup has already disarmed the
+  // picker. Remember ownership of the gesture through its final touch event.
+  // Passive listeners preserve native scrolling and pinch-to-zoom.
+  let placingTouch = false;
+  function interceptTouch(event) {
+    if (!event.isTrusted) return;
+    if (event.type === "touchstart" && placement !== null) placingTouch = true;
+    if (placingTouch) event.stopImmediatePropagation();
+    if (event.touches.length === 0) placingTouch = false;
+  }
+  for (const name of ["touchstart", "touchmove", "touchend", "touchcancel"]) {
+    addEventListener(name, interceptTouch, { capture: true, passive: true });
+  }
+  for (const name of ["pointerdown", "pointermove", "pointercancel", "pointerup", "mousedown", "mouseup", "click"]) {
     addEventListener(name, intercept, true);
   }
   addEventListener("keydown", (event) => {
