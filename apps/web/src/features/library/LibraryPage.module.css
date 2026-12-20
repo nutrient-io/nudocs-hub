@@ -1183,10 +1183,55 @@
   white-space: nowrap;
 }
 
+.starters {
+  max-width: 780px;
+  margin-bottom: var(--bui-spacing-xl);
+}
+
+.starterGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: var(--bui-spacing-sm);
+  margin: var(--bui-spacing-md) 0;
+}
+
+.starter {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  padding: 14px;
+  text-align: left;
+  border: 1px solid var(--bui-color-border-medium);
+  border-radius: 10px;
+  background: var(--bui-color-background-secondary-subtle);
+  color: var(--bui-color-text-secondary);
+  font: var(--bui-typography-body-sm-regular-font);
+  cursor: pointer;
+}
+
+.starterName {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font: var(--bui-typography-body-sm-semibold-font);
+  color: var(--bui-color-text-primary);
+}
+
+.starterName span {
+  color: var(--bui-color-text-interactive-enabled);
+  font-size: 18px;
+}
+
+.starter:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
 .welcomeStarterCard {
   display: grid;
   gap: 4px;
-  max-width: 520px;
+  max-width: 780px;
   margin: var(--bui-spacing-sm) 0 var(--bui-spacing-md);
   padding: 12px 14px;
   border: 1px solid var(--bui-color-border-medium);
@@ -1199,11 +1244,13 @@
     background-color 0.12s ease;
 }
 
+.starter:enabled:hover,
 .welcomeStarterCard:hover {
   border-color: var(--bui-color-border-strong);
   background: var(--bui-color-background-primary-medium);
 }
 
+.starter:focus-visible,
 .welcomeStarterCard:focus-visible {
   outline: 2px solid var(--bui-color-focused-default);
   outline-offset: 2px;

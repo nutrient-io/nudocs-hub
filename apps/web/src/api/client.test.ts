@@ -25,6 +25,22 @@ function recorder(response: Response | (() => Promise<Response>)) {
 }
 
 describe("api client requests", () => {
+  it("publishes a private HTML copy without forwarding template metadata, grants or capabilities", async () => {
+    const r = recorder(jsonResponse(201, { item: { id: "itm_1" } }));
+    const api = createApiClient({ fetch: r.fetchImpl });
+    const template = { title: "Campaign recap", html: "<h1>18%</h1>", id: "marketing", label: "Marketing" };
+    const result = await api.publishHtml(template);
+    expect(result.item.id).toBe("itm_1");
+    expect(r.calls).toHaveLength(1);
+    expect(r.calls[0]?.url).toBe("/api/items");
+    expect(r.calls[0]?.init.method).toBe("POST");
+    expect(JSON.parse(String(r.calls[0]?.init.body))).toEqual({
+      kind: "html",
+      title: template.title,
+      html: template.html,
+    });
+  });
+
   it("GET: same-origin credentials, no X-Hub-Request, no body", async () => {
     const r = recorder(jsonResponse(200, { items: [], next_cursor: null }));
     const api = createApiClient({ fetch: r.fetchImpl });
