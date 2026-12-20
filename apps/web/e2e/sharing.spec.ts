@@ -56,6 +56,8 @@ test("5. a second person cannot open the item until it is shared with them; then
   // Alice shares with Bob as commenter through the Share dialog. An outside address is refused inline.
   await page.goto(`/i/${pub.item.id}`);
   let dialog = await openShare(page);
+  await expect(dialog.getByTestId("item-link-access")).toContainText("Only people with access");
+  await expect(dialog.getByTestId("local-link-warning")).toBeVisible();
   await dialog.getByLabel("Add people").fill("eve@example.com");
   await dialog.getByRole("button", { name: "Share", exact: true }).click();
   await expect(dialog.getByTestId("share-error")).toContainText(
@@ -79,6 +81,42 @@ test("5. a second person cannot open the item until it is shared with them; then
   await waitForArtifact(bob.page);
   await expect(bob.page.getByRole("button", { name: "Share" })).toHaveCount(0);
   await expect(bob.page.getByText("Only the owner can change sharing")).toBeVisible();
+  // Copy the canonical URL without exposing grants, guest links or owner controls.
+  const accessCalls: string[] = [];
+  bob.page.on("request", (req) => {
+    const path = new URL(req.url()).pathname;
+    if (path.startsWith(`/api/items/${pub.item.id}/`) && /\/(share|grants|guests)(\/|$)/.test(path)) {
+      accessCalls.push(req.method());
+    }
+  });
+  await bob.page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (value: string) => {
+          document.body.dataset.copied = value;
+        },
+      },
+    });
+  });
+  await bob.page.getByTestId("pill-copy-link").click();
+  const copy = bob.page.getByTestId("item-link-dialog");
+  await expect(copy.getByTestId("local-link-warning")).toBeVisible();
+  await expect(copy.getByTestId("item-link-access")).toContainText("Only people with access");
+  await expect(copy.getByText(alice)).toHaveCount(0);
+  await expect(copy.getByRole("switch")).toHaveCount(0);
+  await expect(copy.getByTestId("copy-link")).toBeVisible();
+  await copy.getByTestId("copy-link").click();
+  await expect(bob.page.locator("body")).toHaveAttribute("data-copied", `${APP_ORIGIN}/i/${pub.item.id}`);
+  await copy.getByRole("button", { name: "Done" }).click();
+  await bob.page.emulateMedia({ colorScheme: "dark" });
+  await bob.page.setViewportSize({ width: 320, height: 844 });
+  await bob.page.getByTestId("pill-copy-link").click();
+  await expect(copy.getByTestId("copy-link")).toBeInViewport();
+  await expect(copy.getByTestId("item-link-access")).toContainText("does not change permissions");
+  await copy.getByRole("button", { name: "Done" }).click();
+  await bob.page.setViewportSize({ width: 1280, height: 800 });
+  expect(accessCalls).toEqual([]);
   await bob.page.goto("/");
   await expect(bob.page.getByTestId("library-row").filter({ hasText: title })).toContainText("Commenter");
 
@@ -207,6 +245,7 @@ test("10. organisation link: on, a third person opens it with the link but it is
   await expect(link).not.toBeChecked();
   await dialog.getByText("Anyone at Nutrient with the link").click();
   await expect(link).toBeChecked();
+  await expect(dialog.getByTestId("item-link-access")).toContainText("Anyone in your organisation");
   await expect(dialog.getByRole("button", { name: "Role for anyone with the link" })).toContainText("Viewer");
   await dialog.getByRole("button", { name: "Done" }).click();
 
@@ -225,7 +264,11 @@ test("10. organisation link: on, a third person opens it with the link but it is
   await expect(again).toBeChecked();
   await dialog.getByText("Anyone at Nutrient with the link").click();
   await expect(again).not.toBeChecked();
+  await expect(dialog.getByTestId("item-link-access")).toContainText("Only people with access");
   await dialog.getByRole("button", { name: "Done" }).click();
+  const reopened = await openShare(page);
+  await expect(reopened.getByTestId("item-link-access")).toContainText("Only people with access");
+  await reopened.getByRole("button", { name: "Done" }).click();
   await expectClosed(carol.page, pub.item.id, title);
 });
 
