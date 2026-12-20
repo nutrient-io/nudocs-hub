@@ -20,16 +20,18 @@ The Word demo shows a PDF preview generated with [Nutrient Document Web Services
 
 Use Docker Compose v2 in an empty directory. Keep the local stack on loopback. Its development login accepts any `@example.com` address. Cloud conversions are off by default in the local stack. These commands also clear an inherited DWS key for the demo.
 
-The Compose file selects the versioned OSS image. When upgrading, remove any old `NUDOCS_HUB_IMAGE` override from your shell and local `.env` or set it to `ghcr.io/nutrient-io/nudocs-hub-oss:0.1.3`.
+These commands install [v0.1.4](https://github.com/nutrient-io/nudocs-hub/releases/tag/v0.1.4). If `main` is ahead of the [latest stable release](https://github.com/nutrient-io/nudocs-hub/releases/latest), use the README at that release's tag. Clear any older `NUDOCS_HUB_IMAGE` override in your shell or local `.env`.
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.3/docker-compose.local.yml
+curl -fsSLO https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.4/docker-compose.local.yml &&
 DWS_API_KEY='' DWS_RENDITIONS=0 docker compose -f docker-compose.local.yml up -d --wait
 ```
 
 Open [hub.localhost:8080](http://hub.localhost:8080) in two separate browser profiles. Sign in as `author@example.com` in your default profile and `reviewer@example.com` in the other. Use a browser that resolves both `hub.localhost` and `*.hubcontent.localhost` to loopback.
 
-For a team deployment, follow the [self-hosting guide](docs/SELF-HOSTING.md) instead. It covers the two domains, wildcard TLS, OIDC or GitHub sign-in, backups and upgrades.
+To try a review immediately, choose **Marketing campaign** in an empty library. Pin a question to the 18% conversion rate. Your copy stays restricted until you share it.
+
+For a team deployment, follow the [self-hosting guide](docs/SELF-HOSTING.md). It covers the two domains, wildcard TLS, OIDC or GitHub sign-in, backups and upgrades.
 
 ## Install the CLI
 
@@ -104,13 +106,9 @@ When finished, `docker compose -f docker-compose.local.yml down` stops the local
 
 ## Images and optional document processing
 
-**NuDocs Hub 0.1.3 ships one image**, `ghcr.io/nutrient-io/nudocs-hub-oss:0.1.3`, for Linux AMD64 and ARM64. It includes interactive HTML review, read-only browser PDF preview and downloads of original Office files. It works without a Nutrient account.
+**NuDocs Hub 0.1.4 ships one image**, `ghcr.io/nutrient-io/nudocs-hub-oss:0.1.4`, for Linux AMD64 and ARM64. It includes interactive HTML review, read-only browser PDF preview and downloads of original Office files. It works without a Nutrient account.
 
-The `latest` tag tracks the current stable release. To pin [0.1.3](https://github.com/nutrient-io/nudocs-hub/releases/tag/v0.1.3) on either architecture, use the [verified multi-platform index digest](CONTRIBUTING.md#container-release-verification).
-
-```dotenv
-NUDOCS_HUB_IMAGE=ghcr.io/nutrient-io/nudocs-hub-oss@sha256:a5d37d68a6013ea90c2b2cff6dda6def416020671c0d3c331c3b641235d99e75
-```
+The `latest` tag tracks the current stable release. For a reproducible deployment, [verify the multi-platform index](CONTRIBUTING.md#container-release-verification) from the [0.1.4 release archive](https://github.com/nutrient-io/nudocs-hub/releases/tag/v0.1.4). Set `NUDOCS_HUB_IMAGE` to `ghcr.io/nutrient-io/nudocs-hub-oss@` followed by the full `sha256:` value on the verifier’s `digest=` line. The lines labeled `Verified linux/amd64` and `Verified linux/arm64` identify individual architectures.
 
 For server-side conversions, add a Nutrient Cloud API key with access to the DWS build endpoint. **Review [what leaves your Hub](docs/NUTRIENT-DWS.md) before adding a key.** In the self-hosted stack, a key enables conversions of eligible `working` items by default, including HTML for cover images. Set `DWS_RENDITIONS=0` to disable them. The local demo requires explicit opt-in with `DWS_RENDITIONS=1`. Hub excludes `customer` items from DWS.
 

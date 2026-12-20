@@ -124,7 +124,7 @@ Drivers (`src/blobstore/`), all held to one contract in `test/blobstore.test.ts`
 
 ## Viewer copies (DWS documents)
 
-These services support a separate Viewer integration. The 0.1.3 OSS server does not start Viewer sessions or its document maintenance jobs. An optional conversion key enables [server-side renditions](../../docs/NUTRIENT-DWS.md).
+These services support a separate Viewer integration. The 0.1.4 OSS server does not start Viewer sessions or its document maintenance jobs. An optional conversion key enables [server-side renditions](../../docs/NUTRIENT-DWS.md).
 
 `src/services/viewer-documents.ts` (table `viewer_documents`, migration `0008_viewer_documents.sql`) keeps one copy of an item version at an external viewer service, as a cache of bytes the hub already has. The only provider is the DWS Viewer API (`src/viewerstore/dws.ts`, `DwsViewerClient`, behind the `ViewerDocumentStore` interface in `src/viewerstore/types.ts`). Version bytes are immutable and every session the hub issues on these copies is read-only, so a copy can be deleted and uploaded again at any time. `engine_refs` is not used (it is the per-item working copy of later milestones).
 
