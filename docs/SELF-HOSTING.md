@@ -29,21 +29,17 @@ Set `ALLOWED_EMAIL_DOMAINS` to your team’s actual email domains. A wildcard ad
 
 Start with at least 1 CPU and 1 GiB of memory for the Hub container, excluding PostgreSQL and storage. Measure latency and memory use with your own documents and expected reader concurrency.
 
-For a new installation, download the Compose file and environment template into an empty directory. From a checkout of `v0.1.3`, copy `.env.selfhost.example` to `.env.selfhost` instead. For upgrades, keep your existing configuration and follow [the upgrade procedure](#upgrading-from-an-earlier-01-release).
+For a new installation, download the Compose file and environment template into an empty directory. From a checkout of `v0.1.4`, copy `.env.selfhost.example` to `.env.selfhost` instead. For upgrades, keep your existing configuration and follow [the upgrade procedure](#upgrading-from-an-earlier-01-release).
 
 ```sh
 umask 077
-curl -fsSLO https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.3/docker-compose.selfhost.yml
-curl -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.3/.env.selfhost.example -o .env.selfhost
+curl -fsSLO https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.4/docker-compose.selfhost.yml &&
+curl -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.4/.env.selfhost.example -o .env.selfhost
 ```
 
 Edit `.env.selfhost` before starting. Set both origins, the sign-in and organization values above, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`. Generate independent random values for `SESSION_SECRET` and `POSTGRES_PASSWORD` using the commands in the example. Leave `DWS_API_KEY` empty until you review [which data leaves the Hub](NUTRIENT-DWS.md).
 
-The default image is `ghcr.io/nutrient-io/nudocs-hub-oss:0.1.3`. To pin the exact multi-architecture image from [release 0.1.3](https://github.com/nutrient-io/nudocs-hub/releases/tag/v0.1.3), set this value in `.env.selfhost` and clear any conflicting shell override.
-
-```dotenv
-NUDOCS_HUB_IMAGE=ghcr.io/nutrient-io/nudocs-hub-oss@sha256:a5d37d68a6013ea90c2b2cff6dda6def416020671c0d3c331c3b641235d99e75
-```
+The default image is `ghcr.io/nutrient-io/nudocs-hub-oss:0.1.4`. To pin the exact multi-architecture image, [verify the index](../CONTRIBUTING.md#container-release-verification) from the [0.1.4 release archive](https://github.com/nutrient-io/nudocs-hub/releases/tag/v0.1.4). In `.env.selfhost`, set `NUDOCS_HUB_IMAGE` to `ghcr.io/nutrient-io/nudocs-hub-oss@` followed by the full `sha256:` index digest. Clear any conflicting shell override. The archive checksum identifies the download and cannot be used as an image reference.
 
 The default `fs` driver stores files in the `hub_blobs` volume. For S3-compatible storage, set `BLOB_DRIVER=s3`, `AWS_REGION`, an HTTPS `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. Verify a test upload reaches your bucket.
 
@@ -92,13 +88,13 @@ Administrators can override environment defaults per organization at `/settings/
 
 ## 7. Optional Nutrient DWS integration
 
-The 0.1.3 OSS image provides read-only PDF preview, Office file downloads and local HTML-to-Markdown conversion. Collaborative PDF markup and in-browser Office viewing require a separate Viewer edition planned for a later release.
+The 0.1.4 OSS image provides read-only PDF preview, Office file downloads and local HTML-to-Markdown conversion. Collaborative PDF markup and in-browser Office viewing require a separate Viewer edition planned for a later release.
 
 **Adding `DWS_API_KEY` enables server-side conversions by default in the self-hosted stack.** Eligible `working` files, including HTML for covers, may go to Nutrient. The local demo requires explicit opt-in with `DWS_RENDITIONS=1`. Set `DWS_RENDITIONS=0` to disable conversions. See the [data flow and setup guide](NUTRIENT-DWS.md).
 
 ## 8. Operations
 
-**HTML previews.** Each Hub process prepares one preview at a time. Up to 64 requests can wait for up to 15 seconds, subject to a shared input limit. The worker then has up to 10 seconds to prepare a preview. Under heavy load, readers can select **Try again**. API clients should follow `Retry-After` on HTTP 503. HTTP 422 indicates a static safety refusal. Guest download permissions are unchanged.
+**HTML previews.** Each Hub process reserves up to 64 MiB of original HTML across concurrent readers, including readers sharing a preview. Up to 64 requests can wait up to 10 seconds for that space. The render queue has a separate 15-second wait limit. One worker prepares a preview at a time, with a 10-second deadline. Readers of the same version with matching settings can share the work. Hub rechecks access for each reader. A single document over 64 MiB returns HTTP 413, and a static safety refusal returns HTTP 422. If capacity runs out, follow `Retry-After` on HTTP 503. Guest download permissions are unchanged.
 
 **Local Markdown conversion.** Two workers handle conversions independently of previews. Up to 64 requests can wait for up to 60 seconds. The five-second conversion deadline starts separately. If a request returns `pending`, retry the same version after the suggested delay.
 
@@ -272,7 +268,7 @@ When an organization switches from `AUTH_MODE=cloudflare-access` or `dev` to `AU
 ## Upgrading from an earlier 0.1 release
 
 1. Back up the database, blobs and configuration together as described above. Record the running image digest. Keep your existing Compose file, volumes and secrets.
-2. Set `NUDOCS_HUB_IMAGE=ghcr.io/nutrient-io/nudocs-hub-oss:0.1.3` in your existing `.env.selfhost`. Clear stale overrides in your shell and `.env`. This overrides the image selected by the older Compose file.
+2. Set `NUDOCS_HUB_IMAGE=ghcr.io/nutrient-io/nudocs-hub-oss:0.1.4` in your existing `.env.selfhost`. Clear stale overrides in your shell and `.env`. This overrides the image selected by the older Compose file.
 3. Drain active requests before restarting so readers can finish loading previews. Confirm the image before recreating the Hub. Run each command from the original deployment directory.
 
 ```sh
@@ -283,4 +279,4 @@ docker compose --env-file .env.selfhost -f docker-compose.selfhost.yml up -d --w
 curl -fsS http://127.0.0.1:8080/healthz
 ```
 
-Verify sign-in, an existing review and its version history. This patch has no schema changes. To roll back, set `NUDOCS_HUB_IMAGE` to the full previous image reference and repeat the commands above. For example, the public 0.1.2 index is `ghcr.io/nutrient-io/nudocs-hub-oss@sha256:4202c728aac53d2fe1c3d99002d6e9606b2376484c29e97a22a98efcee6fbaf4`. The 0.1.0 Compose file requires the explicit OSS image override. Rolling back restores the earlier availability risks. Restore the matching backup if necessary.
+Verify sign-in, an existing review and its version history. Upgrading from 0.1.3 requires no schema changes. To roll back, set `NUDOCS_HUB_IMAGE` to your previous full image reference and repeat the commands above. The verified 0.1.3 image is `ghcr.io/nutrient-io/nudocs-hub-oss@sha256:a5d37d68a6013ea90c2b2cff6dda6def416020671c0d3c331c3b641235d99e75`. The 0.1.0 Compose file requires the explicit OSS image override. Restore the matching backup if necessary.

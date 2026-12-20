@@ -1,6 +1,6 @@
 # Architecture & Security Model
 
-This document describes the architecture, data model, sandbox isolation invariants, and optional server-side document processing shipped in **NuDocs Hub (`v0.1.3`)**.
+This document describes the architecture, data model, sandbox isolation invariants, and optional server-side document processing shipped in **NuDocs Hub (`v0.1.4`)**.
 
 ---
 
@@ -39,7 +39,7 @@ All tenant tables are scoped by `org_id` with composite foreign keys enforcing c
 | `grants`, `collections`, `collection_items`, `guest_invites` | Per-item/org RBAC (`viewer`, `commenter`, `editor`, `owner`), flat library collections, and SHA-256 hashed time-limited external guest links. |
 | `comment_threads`, `comments`, `version_approvals` | Version-pinned comment threads with DOM/text anchors, monotonic per-item comment numbering, and human-only version sign-offs. |
 | `capability_grants`, `artifact_state`, `artifact_files` | Per-item owner-approved HTML capability grants, shared key-value state, and artifact file attachments. |
-| `viewer_documents`, `pdf_working_copies` | Document cache and PDF working copies for the separate Viewer integration, unavailable in the 0.1.3 OSS image. |
+| `viewer_documents`, `pdf_working_copies` | Document cache and PDF working copies for the separate Viewer integration, unavailable in the 0.1.4 OSS image. |
 | `slack_posts`, `slack_comment_messages`, `slack_user_bindings` | Optional two-way Slack channel posts, thread sync, and directory bindings. |
 | `audit_events` | Append-only audit log recording actor, acting agent, action, target item/version, outcome (`allowed`/`denied`), and metadata (never comment bodies or secrets). |
 
@@ -122,6 +122,6 @@ Item owners (never agents) can mint time-limited external guest links (1–90 da
 
 ## Optional Nutrient DWS Integration
 
-NuDocs Hub 0.1.3 uses the browser’s read-only PDF viewer. Word and Excel files are available as original downloads. No Nutrient Web SDK is needed for the source install, tests or runtime. The server will not create Viewer sessions or start Viewer maintenance for this build. The server-side conversions below operate independently.
+NuDocs Hub 0.1.4 uses the browser’s read-only PDF viewer. Word and Excel files are available as original downloads. No Nutrient Web SDK is needed for the source install, tests or runtime. The server will not create Viewer sessions or start Viewer maintenance for this build. The server-side conversions below operate independently.
 
 - **Renditions:** With a key, the self-hosted stack enables DWS renditions by default. Local evaluation requires explicit opt-in with `DWS_RENDITIONS=1`. Renditions are available for Markdown extraction, PDF snapshots, and PNG cover thumbnails on allowed data classes (`working` by default; `customer` is always refused). See [docs/NUTRIENT-DWS.md](./NUTRIENT-DWS.md).

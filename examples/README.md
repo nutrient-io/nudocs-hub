@@ -9,7 +9,7 @@ The commands below download individual examples into an empty directory. You can
 ## Review a weekly brief
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.3/examples/weekly-exec-brief/brief.html
+curl -fsSLO https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.4/examples/weekly-exec-brief/brief.html
 url=$(nhub publish brief.html --title "Weekly Engineering Brief" \
   --share-with reviewer@example.com:commenter)
 echo "$url"
@@ -36,7 +36,7 @@ As the reviewer, reload the same URL, check the change and approve v2 in the bro
 ## Collect votes on an interactive roadmap
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.3/examples/interactive-roadmap/roadmap.html
+curl -fsSLO https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.4/examples/interactive-roadmap/roadmap.html
 nhub publish roadmap.html --title "Q3 Product Roadmap" \
   --capability state --share-with reviewer@example.com:commenter
 ```
@@ -46,7 +46,7 @@ As the owner, open **Page access** and approve `state` to enable shared votes. V
 ## Review an architecture proposal
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.3/examples/pr-architecture-review/review.html
+curl -fsSLO https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.4/examples/pr-architecture-review/review.html
 nhub publish review.html --title "RFC-042: Multi-Region Read Replicas" \
   --data-class confidential --share-with reviewer@example.com:commenter
 ```
