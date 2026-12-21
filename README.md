@@ -18,36 +18,61 @@ The Word demo shows a PDF preview generated with [Nutrient Document Web Services
 
 ## Quick start
 
-Use Docker Compose v2 in an empty directory. Keep the local stack on loopback. Its development login accepts any `@example.com` address. Cloud conversions are off by default in the local stack. These commands also clear an inherited DWS key for the demo.
+With Docker running and Compose v2 installed, use **[CLI 0.1.1](https://github.com/nutrient-io/nudocs-hub/releases/tag/cli-v0.1.1)** to start Hub 0.1.4 on your computer. Already have a Hub? [Install the CLI](#install-the-cli) and [sign in](#sign-in) to yours.
 
-These commands install [v0.1.4](https://github.com/nutrient-io/nudocs-hub/releases/tag/v0.1.4). If `main` is ahead of the [latest stable release](https://github.com/nutrient-io/nudocs-hub/releases/latest), use the README at that release's tag. Clear any older `NUDOCS_HUB_IMAGE` override in your shell or local `.env`.
+### Install the CLI
+
+On macOS or Linux, run the versioned installer. It checks the binary against the release checksums and installs both `nudocs-hub` and its short alias `nhub`. For Windows or a manual install, see [binaries and checksums](packages/cli/README.md#manual-download).
+
+```sh
+curl -q --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v0.1.1/packages/cli/install.sh | NUDOCS_HUB_VERSION=0.1.1 sh
+export PATH="$HOME/.local/bin:$PATH"
+nhub --version
+```
+
+### Start Hub locally
+
+```sh
+nhub doctor
+nhub up
+```
+
+`doctor` checks Docker and the local port. `up` starts Hub and PostgreSQL, then prints the URL. [Sign in](#sign-in) to start a review. Use `nhub stop` to stop both services and keep your data, then `nhub up` to resume.
+
+If port 8080 is in use, try `nhub up --port 8181` and use that port when signing in. Local Docker management was tested on Apple silicon and is experimental on Intel Macs, Linux and Windows. See [local troubleshooting](packages/cli/README.md#local-troubleshooting-and-upgrades) for Docker network errors.
+
+<details>
+<summary>Start with Docker Compose instead</summary>
+
+Choose one startup method. The CLI and manual Compose stacks use separate data volumes and both default to port 8080. For manual setup, start in an empty directory and clear any `NUDOCS_HUB_IMAGE` override in your shell or local `.env`.
 
 ```sh
 curl -fsSLO https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.4/docker-compose.local.yml &&
 DWS_API_KEY='' DWS_RENDITIONS=0 docker compose -f docker-compose.local.yml up -d --wait
 ```
 
-Open [hub.localhost:8080](http://hub.localhost:8080) in two separate browser profiles. Sign in as `author@example.com` in your default profile and `reviewer@example.com` in the other. Use a browser that resolves both `hub.localhost` and `*.hubcontent.localhost` to loopback.
+To stop this stack and keep its named volumes, run `docker compose -f docker-compose.local.yml down`.
+
+</details>
+
+### Sign in
+
+Both local setups keep cloud conversions off and bind Hub to loopback. Use sample data and keep the development server private. Anyone who can reach it can sign in with an `@example.com` address.
+
+Open [hub.localhost:8080](http://hub.localhost:8080) or the URL printed by `nhub up` in two separate browser profiles. Sign in as `author@example.com` in your default profile and `reviewer@example.com` in the other. Use a browser that resolves both `hub.localhost` and `*.hubcontent.localhost` to loopback.
 
 To try a review immediately, choose **Marketing campaign** in an empty library. Pin a question to the 18% conversion rate. Your copy stays restricted until you share it.
 
 For a team deployment, follow the [self-hosting guide](docs/SELF-HOSTING.md). It covers the two domains, wildcard TLS, OIDC or GitHub sign-in, backups and upgrades.
 
-## Install the CLI
-
-On macOS or Linux, install `nudocs-hub` and its short alias `nhub`. The installer from the `v0.1.0` app tag checks the binary against the [CLI release](https://github.com/nutrient-io/nudocs-hub/releases/tag/cli-v0.1.0) checksums. Windows users can download the executable there.
-
-```sh
-curl -q --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.0/packages/cli/install.sh | NUDOCS_HUB_VERSION=0.1.0 sh
-export PATH="$HOME/.local/bin:$PATH"
-```
-
-Sign in as the author. For a team Hub, substitute your own HTTPS origin and use your actual reviewer’s email below. On a headless machine, add `--device` to `nhub login`. Background update checks are opt-in through `HUB_RELEASE_URL`.
+**Check the destination before publishing.** Starting Hub leaves your saved CLI login unchanged. Signing in replaces it. In a shell without `HUB_TOKEN` or `HUB_URL` set, sign in as the author and verify the account. Use the printed port if you changed it. For a team Hub, substitute your HTTPS origin and the reviewer's real email in the walkthrough.
 
 ```sh
 nhub login --url http://hub.localhost:8080
 nhub whoami
 ```
+
+On a headless machine, add `--device` to `nhub login` if your deployment supports it. Background update checks are opt-in through `HUB_RELEASE_URL`.
 
 ## Try a review
 
@@ -92,7 +117,7 @@ nhub approvals list "$url"
 
 Approval applies to the uploaded version. A new version needs a new decision. Interactive pages can also have shared state, such as votes, which can change after approval. Include any values that need sign-off in the uploaded file itself.
 
-When finished, `docker compose -f docker-compose.local.yml down` stops the local stack and retains its named volumes.
+When finished, run `nhub stop` for a CLI-managed stack or `docker compose -f docker-compose.local.yml down` for manual Compose. Both keep your data.
 
 ## Review with your own tools
 

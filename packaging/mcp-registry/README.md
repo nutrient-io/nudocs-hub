@@ -38,7 +38,8 @@ claude mcp add --transport http nudocs-hub https://hub.yourdomain.com/mcp
 ### Standalone CLI (`nudocs-hub` / `nhub`) for Codex & Shell Agents
 
 ```sh
-curl -q --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.0/packages/cli/install.sh | NUDOCS_HUB_VERSION=0.1.0 sh
+curl -q --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v0.1.1/packages/cli/install.sh | NUDOCS_HUB_VERSION=0.1.1 sh
+export PATH="$HOME/.local/bin:$PATH"
 nhub login --url http://hub.localhost:8080     # or https://hub.yourdomain.com
 ```
 
