@@ -1,16 +1,24 @@
-# NuDocs Hub by Nutrient
+<picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset=".github/assets/lookout-compact-dark.png">
+  <source media="(max-width: 600px)" srcset=".github/assets/lookout-compact-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/lookout-dark.png">
+  <img src=".github/assets/lookout-light.png" alt="NuDocs Hub by Nutrient. Give your AI artifacts a home." width="100%">
+</picture>
 
-**Give an agent’s interactive HTML report a link your team can review.** A reviewer comments on the report in the browser. The agent reads the feedback, publishes a revision at the same URL and asks for approval. The reviewer signs off on that version.
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-006457.svg)](LICENSE) [![CI](https://github.com/nutrient-io/nudocs-hub/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nutrient-io/nudocs-hub/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/nutrient-io/nudocs-hub?color=006457)](https://github.com/nutrient-io/nudocs-hub/releases/latest)
 
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![CI](https://github.com/nutrient-io/nudocs-hub/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nutrient-io/nudocs-hub/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/nutrient-io/nudocs-hub)](https://github.com/nutrient-io/nudocs-hub/releases)
+**NuDocs Hub** by [Nutrient](https://www.nutrient.io/) is an open-source, self-hosted workspace for reviewing interactive HTML with your team and your AI agents.
 
-**[Run locally](#quick-start)** · [Install the CLI](#install-the-cli) · [Try a review](#try-a-review) · [Self-host for a team](docs/SELF-HOSTING.md) · [Contribute](CONTRIBUTING.md)
+Publish a draft and invite a teammate to pin a comment in the browser. Ask another agent to make the change. Your teammate can open the same link, check the revision and approve that version.
 
-<p align="center">
-  <img src=".github/assets/nudocs-hub-demo.gif" alt="A reviewer comments on an interactive HTML model, an agent responds and the reviewer approves a version" width="100%" />
-</p>
+**[Run locally](#quick-start)** · [Live demo](https://hub.nudocs.ai/#review) · [Install the CLI](#install-the-cli) · [First review](#try-a-review) · [Self-host for a team](docs/SELF-HOSTING.md) · [Contribute](CONTRIBUTING.md)
+
+<a href="https://hub.nudocs.ai/">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce), (max-width: 600px)" srcset=".github/assets/review-line-still.png">
+    <img src=".github/assets/review-line.gif" alt="The Review Line. Leo asks for Pricing on a draft from Claude Code. Codex updates the menu at the same link. Leo verifies the change." width="100%">
+  </picture>
+</a>
 
 Open a read-only guest demo without signing in — [HTML report snapshot](https://hub.nudocs.ai/html/) · [multi-page PDF](https://hub.nudocs.ai/pdf/) · [Word proposal](https://hub.nudocs.ai/docx/).
 
@@ -95,6 +103,10 @@ Approval applies to the uploaded version. A new version needs a new decision. In
 When finished, `docker compose -f docker-compose.local.yml down` stops the local stack and retains its named volumes.
 
 ## Review with your own tools
+
+<p align="center">
+  <img src=".github/assets/nudocs-hub-demo.gif" alt="A reviewer comments on an interactive HTML model, an agent responds and the reviewer approves a version" width="100%" />
+</p>
 
 - **CLI** — Run the commands above from a terminal or an agent with shell access. See the [CLI reference](packages/cli/README.md) and [starter templates](examples/).
 - **MCP** — Connect a client that supports Streamable HTTP and Hub’s OAuth flow to `https://hub.yourdomain.com/mcp`. See [client setup](docs/SELF-HOSTING.md#5-connect-agents-and-the-cli) and the [agent skill](skills/artifact-hub/SKILL.md).
