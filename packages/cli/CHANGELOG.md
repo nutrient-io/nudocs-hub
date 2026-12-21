@@ -1,0 +1,11 @@
+# NuDocs Hub CLI release notes
+
+## [0.1.1]
+
+- Use `nhub doctor`, `nhub up` and `nhub stop` for local review sessions. These commands use Docker Compose v2 or later and a loopback-only deployment of NuDocs Hub 0.1.4. PostgreSQL and the Hub image are pinned by digest. The CLI checks the Hub version before reporting success. Cloud conversions are disabled in this stack.
+- Startup checks both loopback families for conflicting listeners and reports the current publishing destination. Starting the service preserves your account. Change your login explicitly before publishing locally.
+- A company HTTP proxy is bypassed for local HTTP traffic. The development hostname `hub.localhost` uses IPv4 only. If you use a separate IPv6-only installation, choose an explicit IPv6 loopback origin configured on that server.
+- Repeat starts retain both data volumes. CLI-managed storage stays separate from manually started Compose projects. Changes to the embedded stack require an explicit `nhub up --upgrade` after backup. See [local troubleshooting](README.md#local-troubleshooting-and-upgrades).
+- CLI 0.1.0 continues to work with Hub 0.1.4. Reinstall that binary if needed for remote work. Stop any managed stack first. The older CLI cannot manage the new stack.
+
+The local commands were exercised on macOS ARM64. Windows, Intel Mac and Linux Docker management remain experimental. The macOS binaries are not notarized. Windows builds require Linux containers for local setup.

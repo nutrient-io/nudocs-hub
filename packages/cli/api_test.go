@@ -660,9 +660,13 @@ func TestRenditionWaitEnforcesDeadlineAndStreamsReadyBody(t *testing.T) {
 			t.Fatalf("%s stalled ready body hung past inactivity timeout: %s", flag, elapsed)
 		}
 	}
-	// Slow downstream stdout writers must not trip the body read inactivity timeout.
+	// Give the initial HTTP exchange scheduling room under parallel load.
+	// The first stdout write still outlasts both budgets. Neither timeout
+	// should count that downstream delay as stalled network input.
+	renditionWaitTimeout = time.Second
+	renditionBodyIdleTimeout = 250 * time.Millisecond
 	cSlowOut, _, stderrSlowOut := testCLI(t, edgeServer.URL)
-	slowOut := &slowStdoutWriter{delay: 150 * time.Millisecond}
+	slowOut := &slowStdoutWriter{delay: renditionWaitTimeout + 150*time.Millisecond}
 	cSlowOut.stdout = slowOut
 	if code := cSlowOut.run([]string{"get", id, "--pdf", "--version", "ready-large", "-o", "-"}); code != 0 {
 		t.Fatalf("slow stdout writer should succeed, got exit %d (stderr=%q)", code, stderrSlowOut)

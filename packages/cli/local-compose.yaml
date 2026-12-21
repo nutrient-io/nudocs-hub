@@ -1,0 +1,60 @@
+# Local evaluation only. Embedded in nhub so the current directory and
+# downloaded scripts cannot control the stack. Keep aligned with the
+# published 0.1.4 docker-compose.local.yml, excluding cloud integrations.
+services:
+  postgres:
+    image: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
+    restart: "no"
+    environment:
+      POSTGRES_USER: nudocs_hub
+      POSTGRES_PASSWORD: local_dev_password
+      POSTGRES_DB: nudocs_hub
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nudocs_hub -d nudocs_hub"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  hub:
+    restart: "no"
+    image: ghcr.io/nutrient-io/nudocs-hub-oss@sha256:a77c5ee66ff63a6339e470e15bff803a55d270c3493d632fb87344b5bda97dba
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:__PORT__:8080"
+    volumes:
+      - blobs:/var/lib/nudocs-hub/blobs
+    environment:
+      NODE_ENV: development
+      HOST: "0.0.0.0"
+      PORT: "8080"
+      MIGRATE_ON_START: "1"
+      DATABASE_URL: postgres://nudocs_hub:local_dev_password@postgres:5432/nudocs_hub
+      BLOB_DRIVER: fs
+      BLOB_ROOT: /var/lib/nudocs-hub/blobs
+      BLOB_VOLUME_ROOT: /var/lib/nudocs-hub/blobs
+      APP_ORIGIN: http://hub.localhost:__PORT__
+      CONTENT_ORIGIN_TEMPLATE: http://{label}.hubcontent.localhost:__PORT__
+      AUTH_MODE: dev
+      ALLOWED_EMAIL_DOMAINS: example.com,local.dev
+      ORG_NAME: Local Evaluation
+      BRAND_NAME: NuDocs Hub
+      FEATURE_GUEST_ATTRIBUTION: "1"
+      FEATURE_AGENT_TOKENS: "1"
+      DWS_API_KEY: ""
+      DWS_RENDITIONS: "0"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          node -e 'fetch("http://127.0.0.1:8080/healthz").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))'
+      interval: 10s
+      timeout: 5s
+      retries: 10
+volumes:
+  pgdata:
+    name: __PROJECT___pgdata
+  blobs:
+    name: __PROJECT___blobs

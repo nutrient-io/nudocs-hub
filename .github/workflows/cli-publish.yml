@@ -56,6 +56,8 @@ jobs:
           go test ./...
           test -s README.md
           grep -Fxq "## [${REQUEST#cli-v}]" CHANGELOG.md
+          # The tag-specific install command must fetch this installer and this binary version.
+          grep -Fq "/${REQUEST}/packages/cli/install.sh | NUDOCS_HUB_VERSION=${REQUEST#cli-v} sh" README.md
           bash build-release.sh "${REQUEST#cli-v}"
           test "$(dist/nudocs-hub-linux-amd64 --version)" = "hub ${REQUEST#cli-v}"
       - name: Verify CLI inventory and record source
