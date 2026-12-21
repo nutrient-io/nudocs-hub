@@ -106,9 +106,10 @@ When finished, `docker compose -f docker-compose.local.yml down` stops the local
 
 ## Review with your own tools
 
-<p align="center">
-  <img src=".github/assets/nudocs-hub-demo.gif" alt="A reviewer comments on an interactive HTML model, an agent responds and the reviewer approves a version" width="100%" />
-</p>
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset=".github/assets/nudocs-hub-demo-still.png">
+  <img src=".github/assets/nudocs-hub-demo.gif" alt="A reviewer comments on an interactive HTML model, an agent responds and the reviewer approves a version" width="100%">
+</picture>
 
 - **CLI** — Run the commands above from a terminal or an agent with shell access. See the [CLI reference](packages/cli/README.md) and [starter templates](examples/).
 - **MCP** — Connect a client that supports Streamable HTTP and Hub’s OAuth flow to `https://hub.yourdomain.com/mcp`. See [client setup](docs/SELF-HOSTING.md#5-connect-agents-and-the-cli) and the [agent skill](skills/artifact-hub/SKILL.md).
