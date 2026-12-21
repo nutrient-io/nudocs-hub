@@ -112,7 +112,14 @@ import { resolveSubjects } from "./subjects.js";
 import { type Kind, STORED_MEDIA_TYPE } from "./validate.js";
 import { sessionProvider, type ViewerProviders, viewerStatuses } from "./viewers.js";
 import { WaitService } from "./waits.js";
-import { ASSET_CACHE, loadPage, loadWebEdition, pageHeaders, resolveStaticFile } from "./web.js";
+import {
+  ASSET_CACHE,
+  loadPage,
+  loadWebEdition,
+  pageHeaders,
+  resolveStaticFile,
+  unavailablePage,
+} from "./web.js";
 
 export interface AppOptions {
   config: Config;
@@ -264,6 +271,7 @@ const devSessionSchema = z.object({ email: z.string().trim().min(1).max(320) }).
 export const PAGE_ROUTES = [
   "/",
   "/i/:id",
+  "/i/:id/",
   "/getting-started",
   "/getting-started/",
   "/welcome",
@@ -287,7 +295,43 @@ const isPagePath = (path: string, allowTokenPages: boolean) =>
       path === "/settings/tokens/" ||
       path === "/device" ||
       path === "/device/")) ||
-  /^\/i\/[^/]+$/.test(path);
+  /^\/i\/[^/]+\/?$/.test(path);
+
+function isDocumentRequest(c: Context): boolean {
+  const dest = c.req.header("Sec-Fetch-Dest");
+  return (
+    (c.req.method === "GET" || c.req.method === "HEAD") &&
+    (!dest || dest === "document") &&
+    (c.req.header("Accept") ?? "").split(",").some((part) => part.trim().toLowerCase() === "text/html")
+  );
+}
+
+/** A pasted URL can contain a second copy after opaque text. Never follow that
+ * URL or reflect the text. Only offer the local route when both IDs agree. */
+function recoveryPath(url: URL, appOrigin: string): string | null {
+  if (url.search && url.search !== "?diagnostics=1") return null;
+  const fields = url.pathname.split("%20", 4);
+  const [path, middle, repeated] = fields;
+  if (
+    fields.length !== 3 ||
+    !path?.startsWith("/i/") ||
+    !middle ||
+    !/^[A-Za-z0-9._~=-]+$/.test(middle) ||
+    !repeated
+  )
+    return null;
+  const normalizeItemSegment = (segment: string) => normalizeId(segment.replace(/\/$/, ""), "item");
+  const id = normalizeItemSegment(path.slice(3));
+  if (!id) return null;
+  // A proxy may have combined two adjacent slashes inside the request path.
+  for (const host of [appOrigin, appOrigin.replace("://", ":/")]) {
+    const prefix = `${host}/i/`;
+    if (repeated.startsWith(prefix) && normalizeItemSegment(repeated.slice(prefix.length)) === id) {
+      return `/i/${id}${url.search}`;
+    }
+  }
+  return null;
+}
 
 /**
  * Browser shell routes that load without an identity in dev/oidc mode so the sign-in screen
@@ -591,7 +635,21 @@ export function createApp(opts: AppOptions) {
       log.error(`hub: unhandled ${(err as Error).name}: ${(err as Error).message}`);
     return c.json(body, status, headers ?? {});
   });
-  app.notFound((c) => c.json(NOT_FOUND_BODY, 404));
+  app.notFound((c) => {
+    const auth = c.get("auth");
+    const isPublicItem = config.authMode !== "cloudflare-access" && c.req.path.startsWith("/i/");
+    if (
+      (isPublicItem || (auth && auth.via !== "agent")) &&
+      isDocumentRequest(c) &&
+      !/^\/(?:api|assets|mcp|g|auth|oauth|\.well-known|device|settings\/tokens|slack|cdn-cgi)(?:\/|$)/i.test(
+        c.req.path,
+      )
+    ) {
+      const target = recoveryPath(new URL(c.req.url), config.appOrigin);
+      return c.html(unavailablePage(config.brandName, target), 404, pageHeaders(config));
+    }
+    return c.json(NOT_FOUND_BODY, 404);
+  });
 
   // Slack's events: authenticated by the request signature, not by sign-in, so this route
   // is registered before the sign-in middleware and skipped by it.
@@ -721,6 +779,11 @@ export function createApp(opts: AppOptions) {
     if (config.authMode === "dev" && isDevPublic(c.req.method, c.req.path, allowTokenPages)) return next();
     if (config.authMode === "oidc" && isBrowserShellPublic(c.req.method, c.req.path, allowTokenPages)) {
       return next();
+    }
+    // Malformed item navigations have no application route or identity yet.
+    // Terminate here with a static response. Do not authorize any new handlers.
+    if (config.authMode !== "cloudflare-access" && c.req.path.startsWith("/i/") && isDocumentRequest(c)) {
+      return c.notFound();
     }
     return authenticator.middleware(c, next);
   });
@@ -2824,15 +2887,22 @@ export function createApp(opts: AppOptions) {
   const pageRoutes = allowTokenPages ? [...PAGE_ROUTES, ...TOKEN_PAGE_ROUTES] : [...PAGE_ROUTES];
   for (const route of pageRoutes) {
     app.get(route, async (c) => {
-      if (route === "/i/:id") {
+      if (route === "/i/:id" || route === "/i/:id/") {
         const rawId = c.req.param("id");
         const id = rawId ? normalizeId(rawId, "item") : null;
         const url = new URL(c.req.url);
-        const version = url.searchParams.get("v");
+        const versions = url.searchParams.getAll("v");
+        const version = versions[0];
         const versionId = version ? normalizeId(version, "version") : null;
-        if (id && (id !== rawId || (versionId && versionId !== version))) {
-          if (versionId) url.searchParams.set("v", versionId);
-          return c.redirect(`/i/${id}${url.search}`, 308);
+        // Never silently change an invalid revision link into a request for latest.
+        if (!id || versions.length > 1 || (versions.length === 1 && !versionId)) return c.notFound();
+        if (url.pathname !== `/i/${id}` || (versionId && versionId !== version)) {
+          const params = new URLSearchParams();
+          if (versionId) params.set("v", versionId);
+          if (url.searchParams.get("panel") === "comments") params.set("panel", "comments");
+          if (url.searchParams.get("diagnostics") === "1") params.set("diagnostics", "1");
+          const query = params.toString();
+          return c.redirect(`/i/${id}${query ? `?${query}` : ""}`, 308);
         }
       }
       return page(c);

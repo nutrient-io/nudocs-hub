@@ -33,6 +33,16 @@ export default defineConfig({
     screenshot: "off",
   },
   projects: [
+    // CI installs individual browser binaries. Run the phone checks with E2E_IPHONE=1.
+    ...(process.env.E2E_IPHONE === "1"
+      ? [
+          {
+            name: "iphone",
+            testMatch: "**/mobile-links.spec.ts",
+            use: { ...devices["iPhone 15"], browserName: "webkit" as const },
+          },
+        ]
+      : []),
     { name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } } },
     {
       name: "firefox",

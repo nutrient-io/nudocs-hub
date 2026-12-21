@@ -1,12 +1,42 @@
 import { describe, expect, it } from "vitest";
 import { parsePageConfig } from "./pageConfig";
-import { itemPath, libraryPath, parseRoute } from "./router";
+import { itemPath, libraryPath, loginReturnPath, parseRoute } from "./router";
+
+it("keeps a valid pin, comments and opt-in diagnostics through OIDC", () => {
+  const pathname = "/i/01ARZ3NDEKTSV4RRFFQ69G5FAV";
+  const query = "?v=01ARZ3NDEKTSV4RRFFQ69G5FAW&panel=comments&diagnostics=1";
+  expect(loginReturnPath({ pathname, search: `${query}&extra=discard` })).toBe(pathname + query);
+  expect(loginReturnPath({ pathname, search: "?v=bad" })).toBe("/");
+  expect(loginReturnPath({ pathname: "/device", search: "?code=ABCD-EFGH" })).toBe("/device?code=ABCD-EFGH");
+});
 
 describe("parseRoute", () => {
+  it("rejects malformed item and version segments before any request", () => {
+    const id = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+    for (const segment of ["%", "%E0%A4", "bad", "123", `${id}%20extra`, `${id}%2Fother`]) {
+      expect(parseRoute(`/i/${segment}`, "").name).toBe("not-found");
+      expect(parseRoute(`/i/${id}`, `?v=${segment}`).name).toBe("not-found");
+    }
+    for (const query of ["?v=", `?v=${id}&v=${id}`])
+      expect(parseRoute(`/i/${id}`, query).name).toBe("not-found");
+    expect(parseRoute(`/i/${id}/`, "").name).toBe("item");
+    expect(
+      parseRoute("/i/itm_0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", "?v=ver_0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b")
+        .name,
+    ).toBe("item");
+  });
   it("maps the hub's page routes", () => {
     expect(parseRoute("/", "")).toEqual({ name: "library" });
-    expect(parseRoute("/i/itm_1", "")).toEqual({ name: "item", id: "itm_1", versionId: null });
-    expect(parseRoute("/i/itm_1", "?v=ver_2")).toEqual({ name: "item", id: "itm_1", versionId: "ver_2" });
+    expect(parseRoute("/i/01ARZ3NDEKTSV4RRFFQ69G5FAV", "")).toEqual({
+      name: "item",
+      id: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      versionId: null,
+    });
+    expect(parseRoute("/i/01ARZ3NDEKTSV4RRFFQ69G5FAV", "?v=01ARZ3NDEKTSV4RRFFQ69G5FAW")).toEqual({
+      name: "item",
+      id: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      versionId: "01ARZ3NDEKTSV4RRFFQ69G5FAW",
+    });
     expect(parseRoute("/settings", "")).toEqual({ name: "not-found", path: "/settings" });
     expect(parseRoute("/settings/features", "")).toEqual({ name: "settings-features" });
     expect(parseRoute("/settings/tokens", "")).toEqual({ name: "settings-tokens" });
@@ -21,34 +51,44 @@ describe("parseRoute", () => {
   });
 
   it("round-trips item paths with a version", () => {
-    const p = itemPath("itm_1", "ver_2");
-    expect(p).toBe("/i/itm_1?v=ver_2");
-    const [path, search] = p.split("?");
-    expect(parseRoute(path ?? "", `?${search}`)).toEqual({ name: "item", id: "itm_1", versionId: "ver_2" });
-    expect(itemPath("itm_1", null)).toBe("/i/itm_1");
-  });
-
-  it("round-trips item paths with ?panel=comments", () => {
-    const p = itemPath("itm_1", null, { panel: "comments" });
-    expect(p).toBe("/i/itm_1?panel=comments");
+    const p = itemPath("01ARZ3NDEKTSV4RRFFQ69G5FAV", "01ARZ3NDEKTSV4RRFFQ69G5FAW");
+    expect(p).toBe("/i/01ARZ3NDEKTSV4RRFFQ69G5FAV?v=01ARZ3NDEKTSV4RRFFQ69G5FAW");
     const [path, search] = p.split("?");
     expect(parseRoute(path ?? "", `?${search}`)).toEqual({
       name: "item",
-      id: "itm_1",
+      id: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      versionId: "01ARZ3NDEKTSV4RRFFQ69G5FAW",
+    });
+    expect(itemPath("01ARZ3NDEKTSV4RRFFQ69G5FAV", null)).toBe("/i/01ARZ3NDEKTSV4RRFFQ69G5FAV");
+  });
+
+  it("round-trips item paths with ?panel=comments", () => {
+    const p = itemPath("01ARZ3NDEKTSV4RRFFQ69G5FAV", null, { panel: "comments" });
+    expect(p).toBe("/i/01ARZ3NDEKTSV4RRFFQ69G5FAV?panel=comments");
+    const [path, search] = p.split("?");
+    expect(parseRoute(path ?? "", `?${search}`)).toEqual({
+      name: "item",
+      id: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
       versionId: null,
       panel: "comments",
     });
 
-    const withVersion = itemPath("itm_1", "ver_3", { panel: "comments" });
-    expect(withVersion).toBe("/i/itm_1?v=ver_3&panel=comments");
+    const withVersion = itemPath("01ARZ3NDEKTSV4RRFFQ69G5FAV", "01ARZ3NDEKTSV4RRFFQ69G5FAX", {
+      panel: "comments",
+    });
+    expect(withVersion).toBe("/i/01ARZ3NDEKTSV4RRFFQ69G5FAV?v=01ARZ3NDEKTSV4RRFFQ69G5FAX&panel=comments");
     const [vp, vs] = withVersion.split("?");
     expect(parseRoute(vp ?? "", `?${vs}`)).toEqual({
       name: "item",
-      id: "itm_1",
-      versionId: "ver_3",
+      id: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      versionId: "01ARZ3NDEKTSV4RRFFQ69G5FAX",
       panel: "comments",
     });
-    expect(parseRoute("/i/itm_1", "?panel=unknown")).toEqual({ name: "item", id: "itm_1", versionId: null });
+    expect(parseRoute("/i/01ARZ3NDEKTSV4RRFFQ69G5FAV", "?panel=unknown")).toEqual({
+      name: "item",
+      id: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      versionId: null,
+    });
   });
 
   it("round-trips library scope and collection URLs for browser back navigation", () => {

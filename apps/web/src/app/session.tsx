@@ -17,6 +17,7 @@ import { ApiError, errorMessage } from "../api/client";
 import type { HubConfig, User } from "../api/types";
 import { api, bumpSessionGeneration, onUnauthorized } from "./api";
 import type { PageConfig } from "./pageConfig";
+import { recordViewerEvent } from "./viewerDiagnostics";
 
 export type SessionState =
   | { status: "loading" }
@@ -67,11 +68,13 @@ export function SessionProvider({ page, children }: { page: PageConfig | null; c
     try {
       const [user, config] = await Promise.all([mePromise, configPromise]);
       if (controller.signal.aborted || seq !== loadSeqRef.current) return;
+      recordViewerEvent("Signed in");
       setState({ status: "signed-in", user, config });
     } catch (err) {
       if (controller.signal.aborted || seq !== loadSeqRef.current) return;
       if ((err as Error)?.name === "AbortError") return;
       controller.abort();
+      if (!(err instanceof ApiError && err.status === 401)) recordViewerEvent("Startup failed");
       if (err === AGENT_TOKEN_REFUSAL) {
         setState({ status: "error", message: "This page is for people. An agent token cannot use it." });
       } else if (err instanceof ApiError && err.status === 401) {

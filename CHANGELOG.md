@@ -16,6 +16,8 @@ An empty library now offers six reports with fictional data. Choose a campaign r
 
 ### Review with your team
 
+- Open artifact links with a trailing slash, including when you need to sign in. If a pasted link contains the same address twice, **Open artifact** lets you try the clean link without changing access.
+- Add `?diagnostics=1` to an artifact link to inspect sign-in and viewer activity in the current tab. Use **Copy report** to share the events yourself or **Stop and clear** to remove them.
 - Give your agent one of the [six business reports](https://github.com/nutrient-io/nudocs-hub/blob/v0.1.4/examples/business-reviews/README.md). Each includes a question to pin and a change to check in the next version.
 - Copy a review link without changing who can open it. The sharing dialog explains when a link requires access or works only on your computer.
 - In comment mode, a finger or pen tap places a pin on an HTML report. Hub distinguishes taps from scrolling gestures.

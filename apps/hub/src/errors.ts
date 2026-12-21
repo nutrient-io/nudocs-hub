@@ -142,8 +142,8 @@ export const tooLarge = (what = "request body") => new HttpError(413, "too_large
 export const invalid = (message: string) => new HttpError(400, "invalid", message);
 
 /**
- * Every 404 has this exact body, whatever the reason (missing id, no access, deleted, unknown
- * route), so a response never reveals that an item exists.
+ * Every API 404 has this exact body, whatever the reason (missing id, no access, deleted,
+ * unknown route). Browser navigation errors depend only on URL shape, never on item data.
  */
 export const NOT_FOUND_BODY = { error: { code: "not_found", message: "not found" } } as const;
 

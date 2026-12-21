@@ -258,6 +258,34 @@ describe("AUTH_MODE=oidc, OAuth 2.1 PKCE broker, agent tokens & device login", (
     return { app, browserSignIn };
   }
 
+  it("opens a trailing-slash item through OIDC and recovers malformed document links before login", async () => {
+    const { app, browserSignIn } = await buildOidcApp();
+    const path = "/i/01ARZ3NDEKTSV4RRFFQ69G5FAV";
+    const query = "?v=01ARZ3NDEKTSV4RRFFQ69G5FAW&panel=comments&diagnostics=1";
+    const headers = { Accept: "text/html,application/xhtml+xml,*/*;q=0.8" };
+    const slash = await app.request(`${APP_ORIGIN}${path}/${query}&ignore=extra`, { headers });
+    expect(slash.status).toBe(308);
+    expect(slash.headers.get("location")).toBe(path + query);
+    const shell = await app.request(APP_ORIGIN + path + query, { headers });
+    expect(shell.status).toBe(200);
+    expect(await shell.text()).toContain("&quot;authMode&quot;:&quot;oidc&quot;");
+    const duplicate = `${APP_ORIGIN}${path}%20${"x".repeat(559)}%20${APP_ORIGIN}${path}`;
+    const recovery = await app.request(duplicate, { headers });
+    expect(recovery.status).toBe(404);
+    expect(await recovery.text()).toContain(`href="${path}"`);
+    expect((await app.request(duplicate)).status).toBe(401);
+    expect((await app.request(`${APP_ORIGIN}/api/items/${path.slice(3)}`, { headers })).status).toBe(401);
+    const callback = await browserSignIn("reader@example.test", path + query);
+    expect(callback.status).toBe(302);
+    expect(callback.headers.get("location")).toBe(path + query);
+    const cookie = cookiePair(callback, "__Host-ah_session_v2");
+    expect(cookie).toBeTruthy();
+    expect(
+      (await app.request(APP_ORIGIN + path + query, { headers: { ...headers, Cookie: cookie as string } }))
+        .status,
+    ).toBe(200);
+  });
+
   it("completes OIDC login with PKCE, sets host-only signed cookie, rejects disallowed domains, and logs out", async () => {
     const { app, browserSignIn } = await buildOidcApp();
 
