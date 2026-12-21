@@ -341,15 +341,22 @@ describe("opening the editor", () => {
     const w = await makeOrg(t.db, ["alice", "bob"]);
     const { item } = await publishPdf(e.deps, w.alice, "demoted");
     await editorOf(e.deps, w.alice, item.id, w.bob);
-    e.fake.uploadDelayMs = 400;
-    const opening = e.edit(w.bob, item.id);
-    await new Promise((r) => setTimeout(r, 150));
-    await setGrant(e.deps, w.alice, item.id, {
-      principalType: "user",
-      principalId: w.bob.userId,
-      role: "viewer",
-    });
+    let demoted = false;
+    const store: WorkingCopyStore = {
+      ...e.store,
+      upload: async (bytes, mediaType) => {
+        await setGrant(e.deps, w.alice, item.id, {
+          principalType: "user",
+          principalId: w.bob.userId,
+          role: "viewer",
+        });
+        demoted = true;
+        return e.store.upload(bytes, mediaType);
+      },
+    };
+    const opening = e.edit(w.bob, item.id, { store });
     await expect(opening).rejects.toBeInstanceOf(ForbiddenError);
+    expect(demoted).toBe(true);
     expect(e.sessions).toEqual([]);
   });
 
@@ -927,27 +934,30 @@ describe("opening the editor", () => {
         return e.store.upload(bytes, mediaType);
       },
     };
-    const open = e.edit(w.alice, a.item.id, { store, leaseMs: 300 });
+    const open = e.edit(w.alice, a.item.id, { store, leaseMs: 3_000 });
     await inUpload;
-    expect(firstUntil).not.toBeNull();
-    // Past the first lease's end, the create still holds a live lease: it is still counted.
-    await expect
-      .poll(
-        async () =>
-          (
-            await t.handle.sql<
-              { alive: boolean }[]
-            >`SELECT (now() > ${firstUntil} AND lease_until > now()) AS alive
+    try {
+      expect(firstUntil).not.toBeNull();
+      // Past the first lease's end, the create still holds a live lease: it is still counted.
+      await expect
+        .poll(
+          async () =>
+            (
+              await t.handle.sql<
+                { alive: boolean }[]
+              >`SELECT (now() > ${firstUntil} AND lease_until > now()) AS alive
               FROM pdf_working_copies WHERE item_id = ${a.item.id} AND state = 'creating'`
-          )[0]?.alive ?? false,
-        { timeout: 3_000, interval: 50 },
-      )
-      .toBe(true);
-    expect(
-      await documentsOverCap(t.db, e.provider, 0, 0),
-      "counted against the document cap",
-    ).toBeGreaterThanOrEqual(1);
-    release();
+            )[0]?.alive ?? false,
+          { timeout: 8_000, interval: 100 },
+        )
+        .toBe(true);
+      expect(
+        await documentsOverCap(t.db, e.provider, 0, 0),
+        "counted against the document cap",
+      ).toBeGreaterThanOrEqual(1);
+    } finally {
+      release();
+    }
     await expect(open).resolves.toMatchObject({ created: true });
     expect((await rows(a.item.id)).map((r) => [r.state, r.end_reason])).toEqual([["ready", null]]);
   });
@@ -2989,10 +2999,9 @@ describe("access removed or lowered (C71)", () => {
     e.fake.annotate(oldDoc, { name: "unsaved" });
     const ids = await requestRekey(item.id);
     const uploads = e.fake.uploads;
-    // Wait deterministically until the first move is inside store.upload, then hold it past a full
-    // lease length (600ms lease, 850ms hold) so without keepLease renewals the lease expires and
-    // the second rekeyOf takes over instead of skipping.
-    const leaseMs = 600;
+    // Check the original lease in Postgres after its first deadline. The
+    // competing move must still skip the row, even on a loaded worker.
+    const leaseMs = 3_000;
     let inUpload!: () => void;
     const uploadStarted = new Promise<void>((r) => {
       inUpload = r;
@@ -3011,9 +3020,27 @@ describe("access removed or lowered (C71)", () => {
     };
     const first = rekeyOf(e, ids, { leaseMs, store: slowStore });
     await uploadStarted;
-    await sleep(leaseMs + 250);
-    expect(await rekeyOf(e, ids, { leaseMs })).toMatchObject({ rekeyed: 0, skipped: 1 });
-    releaseUpload();
+    try {
+      const [before] = await t.handle.sql<
+        { lease_id: string; lease_until: Date }[]
+      >`SELECT lease_id, lease_until FROM pdf_working_copies WHERE item_id = ${item.id} AND lease_id IS NOT NULL`;
+      if (!before?.lease_id || !before.lease_until) throw new Error("missing upload lease");
+      await expect
+        .poll(
+          async () => {
+            const [row] = await t.handle.sql<
+              { renewed: boolean }[]
+            >`SELECT clock_timestamp() > ${before.lease_until}::timestamptz AND lease_until > clock_timestamp() AS renewed
+            FROM pdf_working_copies WHERE item_id = ${item.id} AND lease_id = ${before.lease_id}`;
+            return row?.renewed;
+          },
+          { timeout: 8_000, interval: 100 },
+        )
+        .toBe(true);
+      expect(await rekeyOf(e, ids, { leaseMs })).toMatchObject({ rekeyed: 0, skipped: 1 });
+    } finally {
+      releaseUpload();
+    }
     expect(await first).toMatchObject({ rekeyed: 1, lost: 0 });
     expect(e.fake.uploads).toBe(uploads + 1);
     expect(e.fake.documents.has(oldDoc)).toBe(false);

@@ -14,6 +14,9 @@ import tarfile
 import tempfile
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+from functools import lru_cache
+
+from channel_compose import verify_compose_defaults
 
 REPO = "nutrient-io/nudocs-hub"
 REPO_ID = 1498006441
@@ -57,8 +60,8 @@ def api(route, **fields):
 
 def owners(env):
     ids = {item.strip() for item in env.get("RELEASE_OWNER_IDS", "").split(",")}
-    require(len(ids) >= 2 and all(re.fullmatch("[1-9][0-9]*", x) for x in ids),
-            "Configure at least two distinct release owner IDs")
+    require(len(ids) == 2 and all(re.fullmatch("[1-9][0-9]*", x) for x in ids),
+            "Configure exactly two distinct release owner IDs")
     return ids
 
 
@@ -68,7 +71,7 @@ def common_policy(env, switch):
             and not env.get("PUBLISH_GHCR"),
             "Wrong repository, branch or disabled publication")
     allowed = owners(env)
-    require(env["GITHUB_RUN_ATTEMPT"] == "1", "Dispatch afresh for a new independent approval")
+    require(env["GITHUB_RUN_ATTEMPT"] == "1", "Dispatch afresh for a new owner approval")
     if env.get("RESUME_DIGEST"):
         require(re.fullmatch("sha256:[0-9a-f]{64}", env["RESUME_DIGEST"]), "Malformed resume digest")
     require(env["GITHUB_EVENT_NAME"] == "workflow_dispatch"
@@ -110,23 +113,56 @@ def check_codeowners():
             "Check final CODEOWNERS entries against the release team")
 
 
-def check_governance(environment):
-    # These checks supplement the rules. They cannot establish who has bypass
-    # privileges or where a secret originates. Audit those separately at cutover.
-    check_codeowners()
+def check_main_rules():
+    # A maintainer can handle a PR solo. The separate update rule restricts
+    # who can merge without giving anyone an exception to the PR or CI rules.
     rules = api("/rules/branches/main?per_page=100")
-    require(any(p["required_approving_review_count"] >= 1 and p["require_code_owner_review"] is True
-                and p["dismiss_stale_reviews_on_push"] is True
-                and p.get("require_last_push_approval") is True for p in
-                (rule["parameters"] for rule in rules if rule["type"] == "pull_request")),
-            "Require code owner review, dismissal of stale reviews and independent last-push approval on main")
+    require(0 < len(rules) < 100, "Incomplete main branch rule inventory")
+    ids = set()
+    updates = []
+    for rule in rules:
+        rid = rule.get("ruleset_id")
+        require(type(rid) is int and rid > 0, "Unknown main ruleset")
+        if rule["type"] == "update":
+            updates.append(rid)
+        else:
+            ids.add(rid)
+    require(len(updates) == 1 and updates[0] not in ids, "Separate the main update restriction from PR and CI rules")
+    require({"non_fast_forward", "deletion"} <= {r["type"] for r in rules}, "Protect main from deletion and force pushes")
+    require(any(r["type"] == "pull_request" and
+                (r.get("parameters") or {}).get("required_review_thread_resolution") is True
+                for r in rules), "Require PRs and resolved conversations on main")
+    checks = {c.get("context") for r in rules if r["type"] == "required_status_checks"
+              for c in r["parameters"]["required_status_checks"] if c.get("integration_id") == 15368}
+    require(CHECKS <= checks, "Require all eight GitHub Actions checks on main")
+    return updates[0], ids
+
+
+def audit_merge_access():
+    # Only the operator readback has enough access to inspect bypass lists.
+    # Never give the publisher a ruleset administration credential.
+    update, protected = check_main_rules()
+    for rid in protected:
+        require(api(f"/rulesets/{rid}").get("bypass_actors") == [],
+                "Cannot confirm main protections have no bypass")
+    actors = api(f"/rulesets/{update}").get("bypass_actors")
+    require(isinstance(actors, list) and len(actors) == 2 and
+            all(a.get("actor_type") == "User" and a.get("bypass_mode") == "pull_request"
+                and type(a.get("actor_id")) is int for a in actors) and
+            {str(a["actor_id"]) for a in actors} == owners(os.environ),
+            "Restrict main updates to exactly the two named owners via PR only")
+
+
+def check_governance(environment):
+    check_codeowners()
+    check_main_rules()
     route = "/environments/" + environment
     obj = api(route)
     require(obj["name"] == environment and obj.get("can_admins_bypass", False) is False,
             "Unexpected release environment or administrator bypass")
     review = [r for r in obj["protection_rules"] if r["type"] == "required_reviewers"]
-    require(len(review) == 1 and review[0]["prevent_self_review"] is True,
-            "Require reviewers and prevent self-review")
+    require(len(review) == 1 and review[0].get("prevent_self_review") is False,
+            "Require explicit environment approval and allow the dispatching owner to approve")
     users = review[0]["reviewers"]
     require(all(u["type"] == "User" for u in users)
             and {str(u["reviewer"]["id"]) for u in users} == owners(os.environ),
@@ -141,11 +177,13 @@ def check_governance(environment):
 
 
 def approved(run_id, environment, actor):
-    reviewers = owners(os.environ) - {str(actor)}
+    # Each owner can release alone. A dispatch is never itself an approval.
+    reviewers = owners(os.environ)
+    require(str(actor) in reviewers, "A release owner must dispatch the run")
     reviews = api(f"/actions/runs/{run_id}/approvals")
     require(any(r["state"].lower() == "approved" and str(r["user"]["id"]) in reviewers
                 and any(e["name"] == environment for e in r["environments"]) for r in reviews),
-            "Need independent release-owner approval of the release environment")
+            "Need release-owner approval of the release environment")
 
 
 def check_approval(t):
@@ -323,6 +361,22 @@ def version_key(tag):
     return int(major), int(minor), int(patch), beta is None, int(beta or 0)
 
 
+def current_tags(pattern):
+    # Checkout captures only the tags present when the job started. A higher
+    # tag may have appeared since then, including while approvals were pending.
+    pages = json.loads(run("gh", "api", "--paginate", "--slurp", f"repos/{REPO}/tags?per_page=100"))
+    names = {tag["name"] for page in pages for tag in page}
+    names.update(run("git", "tag", "--list", pattern).decode().splitlines())
+    return names
+
+
+def check_order(t, tags, published=()):
+    versions = current_tags("v*") | set(published) | {"v" + v for v in tags}
+    for name in versions:
+        if TAG.fullmatch(name) and (t.alias == "beta" or "-beta." not in name):
+            require(version_key(t.tag) >= version_key(name), "Cannot promote an older version")
+
+
 def check_delta(beta_sha, t):
     run("git", "merge-base", "--is-ancestor", beta_sha, t.sha)
     # Check every change on main, including merge results. A net diff alone
@@ -367,15 +421,18 @@ def stable_evidence(t):
         require(now - datetime.fromisoformat(when) >= timedelta(hours=48),
                 "Wait 48 hours after the beta publication completed")
     versions = registry_tags()
+    candidates = current_tags("v*-beta.*") | {"v" + v for v in versions}
     require(tag[1:] in versions and "beta" in versions
-            and not any(TAG.fullmatch("v" + v) and version_key("v" + v) > version_key(tag)
-                        for v in versions if "-beta." in v),
+            and not any(TAG.fullmatch(v) and version_key(v) > version_key(tag)
+                        for v in candidates if "-beta." in v),
             "Use the latest matching beta")
     digest = remote_digest(tag[1:])
     require(digest == remote_digest("beta") and
             release["body"].rstrip().endswith(f"Index digest: `{digest}`"),
             "Beta alias, release and registry disagree")
     check_delta(sha, t)
+    assets = tuple(sorted((a["name"], a["id"], a["digest"]) for a in release["assets"]))
+    require(verified_beta_index(tag, sha, assets) == digest, "Beta archive differs from the observed index")
     return f"{tag} at {sha}, run {run_id}, index {digest}"
 
 
@@ -396,12 +453,7 @@ def release_state(t, tags):
     releases = [r for page in pages for r in page]
     candidates = [r for r in releases if r["tag_name"] == t.tag]
     require(len(candidates) <= 1, "Duplicate release drafts")
-    versions = {r["tag_name"] for r in releases if not r["draft"]}
-    versions.update("v" + v for v in tags)
-    versions.update(run("git", "tag", "--list", "v*").decode().splitlines())
-    for v in versions:
-        if TAG.fullmatch(v) and (t.alias == "beta" or "-beta." not in v):
-            require(version_key(t.tag) >= version_key(v), "Cannot promote an older version")
+    check_order(t, tags, (r["tag_name"] for r in releases if not r["draft"]))
     if not candidates:
         require(t.version not in tags, "Existing registry tag has no release record")
         return None
@@ -473,6 +525,25 @@ def verify_archive(t, src, archive):
     return digest
 
 
+def verify_published_archive(t, record, tmp):
+    restore_release(record, tmp)
+    src = tmp / "notices"
+    src.mkdir()
+    for filename in ("LICENSE", "NOTICE"):
+        (src / filename).write_bytes(run("git", "show", f"{t.sha}:{filename}"))
+    return verify_archive(t, src, tmp / ARCHIVE)
+
+
+@lru_cache(maxsize=1)
+def verified_beta_index(tag, sha, assets):
+    # Fetch the potentially large tar once per job. Each policy recheck still
+    # reads the live asset IDs and transport hashes, release body and registry.
+    record = {"assets": [dict(name=name, id=idx, digest=digest, state="uploaded")
+                         for name, idx, digest in assets]}
+    with tempfile.TemporaryDirectory() as folder:
+        return verify_published_archive(target(tag, sha), record, Path(folder))
+
+
 def save_draft(t, release, directory, pending, body):
     # A retry before the first upload may rebuild with different provenance.
     # Only record the digest after verifying the uploaded bytes.
@@ -491,6 +562,9 @@ def save_draft(t, release, directory, pending, body):
             require(release["draft"], "Cannot replace published assets")
             run("gh", "release", "upload", t.tag, directory / name)
     saved = api(f"/releases/{release['id']}")
+    require(saved["id"] == release["id"] and saved["tag_name"] == t.tag
+            and saved["draft"] == release["draft"] and saved["prerelease"] == (t.alias == "beta"),
+            "Release identity changed while uploading")
     actual = asset_digests(saved)
     require(actual == {name: "sha256:" + sha256(directory / name) for name in (ARCHIVE, CHECKSUM)},
             "Uploaded files differ from verified files")
@@ -556,7 +630,9 @@ def linux_manifests(digest):
 
 
 def publish_image(t, archive, digest):
-    if t.version in registry_tags():
+    tags = registry_tags()
+    check_order(t, tags)
+    if t.version in tags:
         require(remote_digest(t.version) == digest, "Refusing to overwrite immutable image")
     else:
         copy_verified("oci-archive:" + str(archive), t.version)
@@ -580,12 +656,14 @@ def select_source(request, tmp):
     with tarfile.open(fileobj=io.BytesIO(run("git", "archive", "--format=tar", t.sha))) as tree:
         tree.extractall(src, filter="data")
     run("node", ROOT / "scripts/check-oss-hygiene.mjs", cwd=src, output=None)
+    verify_compose_defaults(src, t.version)
     curated = notes((src / "CHANGELOG.md").read_text(), t.version)
     return t, tags, src, curated
 
 
 def prepare(request, tmp):
     t, tags, src, _ = select_source(request, tmp)
+    check_order(t, tags)
     # Main push CI and the tag signature have been checked. The build runner
     # cannot publish, see private drafts reliably or access environment secrets.
     digest = os.environ.get("RESUME_DIGEST")
@@ -694,12 +772,7 @@ def repair_alias(request, tmp, stage):
     require(stage == "publish" and digest == os.environ["APPROVED_DIGEST"]
             and t.sha == os.environ["APPROVED_REVISION"] and t.version == os.environ["APPROVED_VERSION"],
             "Repair approval changed")
-    restore_release(record, tmp)
-    src = tmp / "notices"
-    src.mkdir()
-    for filename in ("LICENSE", "NOTICE"):
-        (src / filename).write_bytes(run("git", "show", f"{t.sha}:{filename}"))
-    require(verify_archive(t, src, tmp / ARCHIVE) == digest, "Repair archive mismatch")
+    require(verify_published_archive(t, record, tmp) == digest, "Repair archive mismatch")
     registry_login(tmp)
     check_platforms(digest)
     current, live, inventory = repair_target(request)
@@ -769,6 +842,7 @@ def audit_settings():
         require(expected and api("/actions/variables/" + key)["value"].strip() == expected,
                 f"Missing or changed release setting: {key}")
     check_retirement()
+    audit_merge_access()
     for environment, pattern in (("release", "v*"), ("release-cli", "cli-v*")):
         check_governance(environment)
         check_tag_rules(pattern)

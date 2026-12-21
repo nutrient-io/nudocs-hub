@@ -20,16 +20,18 @@ The Word demo shows a PDF preview generated with [Nutrient Document Web Services
 
 Use Docker Compose v2 in an empty directory. Keep the local stack on loopback. Its development login accepts any `@example.com` address. Cloud conversions are off by default in the local stack. These commands also clear an inherited DWS key for the demo.
 
-The Compose file selects the versioned OSS image. When upgrading, remove any old `NUDOCS_HUB_IMAGE` override from your shell and local `.env` or set it to `ghcr.io/nutrient-io/nudocs-hub-oss:0.1.3`.
+These commands install [v0.1.4](https://github.com/nutrient-io/nudocs-hub/releases/tag/v0.1.4). If `main` is ahead of the [latest stable release](https://github.com/nutrient-io/nudocs-hub/releases/latest), use the README at that release's tag. Clear any older `NUDOCS_HUB_IMAGE` override in your shell or local `.env`.
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.3/docker-compose.local.yml
+curl -fsSLO https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.4/docker-compose.local.yml &&
 DWS_API_KEY='' DWS_RENDITIONS=0 docker compose -f docker-compose.local.yml up -d --wait
 ```
 
 Open [hub.localhost:8080](http://hub.localhost:8080) in two separate browser profiles. Sign in as `author@example.com` in your default profile and `reviewer@example.com` in the other. Use a browser that resolves both `hub.localhost` and `*.hubcontent.localhost` to loopback.
 
-For a team deployment, follow the [self-hosting guide](docs/SELF-HOSTING.md) instead. It covers the two domains, wildcard TLS, OIDC or GitHub sign-in, backups and upgrades.
+To try a review immediately, choose **Marketing campaign** in an empty library. Pin a question to the 18% conversion rate. Your copy stays restricted until you share it.
+
+For a team deployment, follow the [self-hosting guide](docs/SELF-HOSTING.md). It covers the two domains, wildcard TLS, OIDC or GitHub sign-in, backups and upgrades.
 
 ## Install the CLI
 
@@ -48,6 +50,10 @@ nhub whoami
 ```
 
 ## Try a review
+
+**Building an agent for everyday work?** Start with [six ready-to-review HTML reports and agent prompts](examples/business-reviews/README.md). Ask where a marketing conversion rate came from, reconcile an invoice total, or check a sales forecast. Your agent can make the correction at the original URL while you keep control of sharing and approval.
+
+The first example works with a shell agent and the CLI, or an MCP client connected to your Hub. For a manual walkthrough with two people, use the interactive model below.
 
 ### 1. Publish a sample launch model
 
@@ -98,15 +104,19 @@ When finished, `docker compose -f docker-compose.local.yml down` stops the local
 |---|---|---|
 | <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/library-dark.png" /><img src=".github/assets/library-light.png" alt="NuDocs Hub Library showing Word, PDF, and HTML artifacts with review status" /></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/pdf-viewer-dark.png" /><img src=".github/assets/pdf-viewer-light.png" alt="NuDocs Hub displaying the fictional operations report in the browser PDF viewer" /></picture> | ![Sample page on hub.nudocs.ai showing the fictional Word proposal as a read-only PDF preview](.github/assets/guest-docx-preview.png) |
 
+### Troubleshoot an artifact link
+
+If a pasted link contains extra text, Hub offers **Open artifact** only when it recognizes the same artifact address twice. This opens the clean link with the usual sign-in and access checks. Ask the sender for a new link if Hub cannot identify one safely.
+
+To investigate a blank preview or repeated loading, append `?diagnostics=1` to an item URL, or `&diagnostics=1` if it already has a query. Open **Diagnostics** in the lower left. The tab keeps up to 64 events across visits when session storage is available. The report contains event names and elapsed seconds, without URLs, artifact content, account details or raw errors. Hub does not upload it. Use **Copy report** to share it manually or **Stop and clear** to erase it and remove the flag.
+
+Each new page starts a new clock. A second render request within the same page can mean a preview retry. **Frame ready** records the HTML viewer handshake. For a native PDF, Hub records the preview request because the browser controls rendering. A browser can hide redirects before Hub starts, so the report cannot confirm every sign-in step or identify the cause of a browser crash.
+
 ## Images and optional document processing
 
-**NuDocs Hub 0.1.3 ships one image**, `ghcr.io/nutrient-io/nudocs-hub-oss:0.1.3`, for Linux AMD64 and ARM64. It includes interactive HTML review, read-only browser PDF preview and downloads of original Office files. It works without a Nutrient account.
+**NuDocs Hub 0.1.4 ships one image**, `ghcr.io/nutrient-io/nudocs-hub-oss:0.1.4`, for Linux AMD64 and ARM64. It includes interactive HTML review, read-only browser PDF preview and downloads of original Office files. It works without a Nutrient account.
 
-The `latest` tag tracks the current stable release. To pin [0.1.3](https://github.com/nutrient-io/nudocs-hub/releases/tag/v0.1.3) on either architecture, use the [verified multi-platform index digest](CONTRIBUTING.md#container-release-verification).
-
-```dotenv
-NUDOCS_HUB_IMAGE=ghcr.io/nutrient-io/nudocs-hub-oss@sha256:a5d37d68a6013ea90c2b2cff6dda6def416020671c0d3c331c3b641235d99e75
-```
+The `latest` tag tracks the current stable release. For a reproducible deployment, [verify the multi-platform index](CONTRIBUTING.md#container-release-verification) from the [0.1.4 release archive](https://github.com/nutrient-io/nudocs-hub/releases/tag/v0.1.4). Set `NUDOCS_HUB_IMAGE` to `ghcr.io/nutrient-io/nudocs-hub-oss@` followed by the full `sha256:` value on the verifier’s `digest=` line. The lines labeled `Verified linux/amd64` and `Verified linux/arm64` identify individual architectures.
 
 For server-side conversions, add a Nutrient Cloud API key with access to the DWS build endpoint. **Review [what leaves your Hub](docs/NUTRIENT-DWS.md) before adding a key.** In the self-hosted stack, a key enables conversions of eligible `working` items by default, including HTML for cover images. Set `DWS_RENDITIONS=0` to disable them. The local demo requires explicit opt-in with `DWS_RENDITIONS=1`. Hub excludes `customer` items from DWS.
 

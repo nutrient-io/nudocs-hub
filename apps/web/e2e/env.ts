@@ -41,6 +41,7 @@ export function workerHubBase(base: number, parallelIndex: number): number {
     );
   }
   const hubs: [string, number][] = [
+    ["mobile-links.spec.ts's OIDC hub", n + 8],
     ["bridge-ai.spec.ts's hub", n + 9],
     ["bridge-connector.spec.ts's hub", n + 10],
   ];
@@ -63,6 +64,7 @@ export const APP_ORIGIN = `http://${APP_HOST}`;
 export const CONTENT_SUFFIX = `.hubcontent.localhost:${PORT}`;
 export const CONTENT_ORIGIN_TEMPLATE = `http://{label}.hubcontent.localhost:${PORT}`;
 
+export const OIDC_HUB_PORT = dedicatedHubBase + 8;
 /** bridge-ai.spec.ts's hub, wired to the local FakeAiGateway. */
 export const AI_HUB_PORT = dedicatedHubBase + 9;
 /** bridge-connector.spec.ts's hub, wired to FakeLinear for connector:linear E2E tests. */

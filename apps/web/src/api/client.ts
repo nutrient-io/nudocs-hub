@@ -292,6 +292,11 @@ export function createApiClient(options: ApiClientOptions = {}) {
         collections: CollectionRef[];
         changes: { added: string[]; removed: string[] };
       }>(`/api/items/${enc(itemId)}/collections`, { method: "PUT", body }),
+    publishHtml: ({ title, html }: { title: string; html: string }) =>
+      request<{ item: Pick<Item, "id"> }>("/api/items", {
+        method: "POST",
+        body: { kind: "html", title, html },
+      }),
     getItem: (id: string) => request<{ item: Item }>(`/api/items/${enc(id)}`),
     renameItem: (id: string, title: string) =>
       request<{ item: Item; url: string }>(`/api/items/${enc(id)}`, { method: "PATCH", body: { title } }),

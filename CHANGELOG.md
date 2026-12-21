@@ -6,9 +6,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and NuDocs Hub follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html):
 
 - **Application releases** use signed `vX.Y.Z` or `vX.Y.Z-beta.N` tags. See [release channels](docs/RELEASE-CHANNELS.md) for approval, verification and recovery.
-- **Standalone Go CLI releases** use `cli-vX.Y.Z` tags (approved separately by `.github/workflows/cli-publish.yml`).
+- **Standalone Go CLI releases** use signed `cli-vX.Y.Z` tags with a [separate publication workflow](.github/workflows/cli-publish.yml).
 
 ## [Unreleased]
+
+## [0.1.4] - 2026-12-21 - Sample reviews, mobile links and more reliable HTML previews
+
+An empty library now offers six reports with fictional data. Choose a campaign recap, project update, purchase request, invoice reconciliation, sales forecast or onboarding checklist. Hub creates a private copy that you can comment on and revise.
+
+### Review with your team
+
+- Open artifact links with a trailing slash, including when you need to sign in. When Hub recognizes a duplicated address in a pasted link, choose **Open artifact** to try the clean link. The usual access checks still apply.
+- Add `?diagnostics=1` to an artifact link to inspect sign-in and viewer activity in the current tab. Use **Copy report** to share the events yourself or **Stop and clear** to remove them.
+- Give your agent one of the [six business reports](https://github.com/nutrient-io/nudocs-hub/blob/v0.1.4/examples/business-reviews/README.md). Each includes a question to pin and a change to check in the next version.
+- Copy a review link without changing who can open it. The sharing dialog explains when a link requires access or works only on your computer.
+- In comment mode, a finger or pen tap places a pin on an HTML report. Hub distinguishes taps from scrolling gestures.
+
+### Preview and export fixes
+
+- Readers opening the same HTML version can share preview work. Hub checks each reader's access before returning the result. When capacity runs out, the preview API returns HTTP 503 with a retry delay.
+- Markdown exports preserve table columns when inline code contains an escaped pipe. Hub regenerates older cached Markdown on demand. Original files are unchanged.
+
+### Upgrade from 0.1.3
+
+- No database migration or CLI update is required. The current CLI is still 0.1.0. The application image remains independent of the Nutrient Web SDK.
+- Keep your existing database, file storage and secrets. Set `NUDOCS_HUB_IMAGE=ghcr.io/nutrient-io/nudocs-hub-oss:0.1.4` in your current Compose deployment and recreate the Hub service. Clear conflicting shell overrides. To roll back, restore the 0.1.3 image and recreate the service against the same storage.
+- The default HTML upload limit remains 5 MiB. Deployments with a higher upload limit should account for a 64 MiB HTML preview input limit. A document above that limit returns HTTP 413 from the preview API.
+- Maintainers can use the [merged changes report](https://github.com/nutrient-io/nudocs-hub/blob/v0.1.4/docs/UNRELEASED.md) to see what has landed since the latest application and CLI releases.
 
 ## [0.1.3] - 2026-12-17 - Availability and reliability
 

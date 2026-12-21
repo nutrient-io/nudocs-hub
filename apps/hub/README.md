@@ -263,6 +263,8 @@ One process serves two kinds of host, told apart by the `Host` header (as `@hono
 3. the original bytes are read and prepared with `prepareArtifactHtml` in the mode `renderModeFor({ dataClass, interactiveOptIn })` gives (C10: `working` interactive; `confidential` static unless the owner opted in; `customer` static always);
 4. only then is the allowed `item.open` row written, with the version id and `detail.mode`.
 
+The process reserves up to 64 MiB of original HTML across readers before loading files. A single larger input returns HTTP 413. Waiting for input capacity (10 seconds), queueing for the worker (15 seconds) and preparing a preview (10 seconds) have separate deadlines. Concurrent readers can share preparation for the same version and rendering policy. Each reader gets an independent access check and audit record. Temporary capacity failures return HTTP 503 with `Retry-After: 5`.
+
 A document static mode refuses (`StaticSanitiseError`) delivered nothing: 422 `{"error":{"code":"cannot_render_static","message":"this artifact cannot be displayed in static mode"}}`, recorded as a denied `item.open` with reason `cannot_render_static` and no allowed row. The response is `Cache-Control: no-store`. The page passes `html` to `mountArtifact` from `@artifact-hub/sandbox/client` with `content_origin` and `mode`. The raw content route is unchanged: html still comes back as `text/plain` and is never rendered on the app origin.
 
 **Pages.** `GET /`, `/i/:id`, `/settings`, `/settings/*` return `WEB_DIST/index.html` with `<meta name="ah-config" content="{&quot;authMode&quot;:…,&quot;appOrigin&quot;:…}">` inserted as the first child of `<head>` (HTML-attribute-escaped JSON; no inline script). `index.html` is read on every request, so a rebuild needs no restart. Without `WEB_DIST/index.html` they answer 503 `web app not built` (plain text). Page responses, and only they, carry:
@@ -401,7 +403,7 @@ Config (`GET /api/config`):
 
 ## PDF viewer
 
-**The Viewer edition is unavailable in 0.1.3.** The OSS app previews PDFs with the browser and offers the original Office files for download. See [document processing](../../docs/NUTRIENT-DWS.md) for optional server-side conversions.
+**The Viewer edition is unavailable in 0.1.4.** The OSS app previews PDFs with the browser and offers the original Office files for download. See [document processing](../../docs/NUTRIENT-DWS.md) for optional server-side conversions.
 
 The following section describes the separate Viewer integration contract and fixtures. `src/dws-viewer.ts` is the PDF provider behind `ViewerProviders` in `src/viewers.ts`. The server only starts the Viewer client and document maintenance jobs with both a Viewer-capable web build and `DWS_API_KEY`.
 

@@ -67,6 +67,54 @@ export function buildRecipientChange(
   return selectedUserId ? { user_id: selectedUserId, role } : { email: address, role };
 }
 
+export function isLocalItemLink(url: string): boolean {
+  const host = new URL(url).hostname.replace(/\.$/, "");
+  return (
+    host === "localhost" || host.endsWith(".localhost") || host === "[::1]" || /^127(?:\.\d+){3}$/.test(host)
+  );
+}
+
+/** The canonical item URL follows the latest version and contains no guest token or view parameters. */
+function ItemLink({ item, link, onClose }: { item: Item; link?: Item["link"]; onClose: () => void }) {
+  return (
+    <div className={styles.itemLink}>
+      <p className={styles.guestHint} data-testid="item-link-access">
+        {link?.mode === "organisation"
+          ? "Anyone in your organisation with this link can open the latest version."
+          : link?.mode === "restricted"
+            ? "Only people with access can open the latest version."
+            : "This link opens the latest version."}{" "}
+        Copying this link does not change permissions.
+      </p>
+      {isLocalItemLink(item.url) ? (
+        <p className={styles.localWarning} data-testid="local-link-warning">
+          This Hub is local to this device. To review from another device, use a shared Hub.
+        </p>
+      ) : null}
+      <code className={styles.itemUrl}>{item.url}</code>
+      <div className={styles.footerRow}>
+        <CopyButton
+          value={item.url}
+          label="Copy item link"
+          copiedMessage="Item link copied"
+          variant="secondary"
+          data-testid="copy-link"
+        />
+        <ActionButton label="Done" variant="secondary" onPress={onClose} />
+      </div>
+    </div>
+  );
+}
+
+/** Readers can copy a link without mounting owner queries or fetching any grants. */
+export function ItemLinkDialog({ item, onClose }: { item: Item; onClose: () => void }) {
+  return (
+    <ModalShell isOpen onClose={onClose} title="Copy item link" size="sm" data-testid="item-link-dialog">
+      <ItemLink item={item} link={item.link} onClose={onClose} />
+    </ModalShell>
+  );
+}
+
 /** Owner only: people by email with a role, organisation link, and external guest links. */
 export function SharingDialog({
   item,
@@ -579,18 +627,7 @@ export function SharingDialog({
       title={`Share “${item.title}”`}
       size="lg"
       data-testid="share-dialog"
-      footer={
-        <div className={styles.footerRow}>
-          <CopyButton
-            value={item.url}
-            label="Copy link"
-            copiedMessage="Link copied"
-            variant="secondary"
-            data-testid="copy-link"
-          />
-          <ActionButton label="Done" variant="secondary" onPress={onClose} />
-        </div>
-      }
+      footer={<ItemLink item={item} link={sharing?.link} onClose={onClose} />}
     >
       {showTabs ? (
         <Tabs

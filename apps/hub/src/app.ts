@@ -104,7 +104,7 @@ import {
 } from "./people.js";
 import { type PresenceMode, PresenceStore } from "./presence.js";
 import { PUBLISH_UPLOAD_PATH, publishUpload } from "./publish-upload.js";
-import { HtmlRenderError, prepareHubHtml } from "./render-html.js";
+import { HtmlRenderError, prepareHubHtml, reservePreviewInput } from "./render-html.js";
 import { setupGuideRoutes } from "./setup-guide.js";
 import type { SlackEvents } from "./slack.js";
 import type { SlackPosts } from "./slack-posts.js";
@@ -112,7 +112,14 @@ import { resolveSubjects } from "./subjects.js";
 import { type Kind, STORED_MEDIA_TYPE } from "./validate.js";
 import { sessionProvider, type ViewerProviders, viewerStatuses } from "./viewers.js";
 import { WaitService } from "./waits.js";
-import { ASSET_CACHE, loadPage, loadWebEdition, pageHeaders, resolveStaticFile } from "./web.js";
+import {
+  ASSET_CACHE,
+  loadPage,
+  loadWebEdition,
+  pageHeaders,
+  resolveStaticFile,
+  unavailablePage,
+} from "./web.js";
 
 export interface AppOptions {
   config: Config;
@@ -264,6 +271,7 @@ const devSessionSchema = z.object({ email: z.string().trim().min(1).max(320) }).
 export const PAGE_ROUTES = [
   "/",
   "/i/:id",
+  "/i/:id/",
   "/getting-started",
   "/getting-started/",
   "/welcome",
@@ -287,7 +295,43 @@ const isPagePath = (path: string, allowTokenPages: boolean) =>
       path === "/settings/tokens/" ||
       path === "/device" ||
       path === "/device/")) ||
-  /^\/i\/[^/]+$/.test(path);
+  /^\/i\/[^/]+\/?$/.test(path);
+
+function isDocumentRequest(c: Context): boolean {
+  const dest = c.req.header("Sec-Fetch-Dest");
+  return (
+    (c.req.method === "GET" || c.req.method === "HEAD") &&
+    (!dest || dest === "document") &&
+    (c.req.header("Accept") ?? "").split(",").some((part) => part.trim().toLowerCase() === "text/html")
+  );
+}
+
+/** A pasted URL can contain a second copy after opaque text. Never follow that
+ * URL or reflect the text. Only offer the local route when both IDs agree. */
+function recoveryPath(url: URL, appOrigin: string): string | null {
+  if (url.search && url.search !== "?diagnostics=1") return null;
+  const fields = url.pathname.split("%20", 4);
+  const [path, middle, repeated] = fields;
+  if (
+    fields.length !== 3 ||
+    !path?.startsWith("/i/") ||
+    !middle ||
+    !/^[A-Za-z0-9._~=-]+$/.test(middle) ||
+    !repeated
+  )
+    return null;
+  const normalizeItemSegment = (segment: string) => normalizeId(segment.replace(/\/$/, ""), "item");
+  const id = normalizeItemSegment(path.slice(3));
+  if (!id) return null;
+  // A proxy may have combined two adjacent slashes inside the request path.
+  for (const host of [appOrigin, appOrigin.replace("://", ":/")]) {
+    const prefix = `${host}/i/`;
+    if (repeated.startsWith(prefix) && normalizeItemSegment(repeated.slice(prefix.length)) === id) {
+      return `/i/${id}${url.search}`;
+    }
+  }
+  return null;
+}
 
 /**
  * Browser shell routes that load without an identity in dev/oidc mode so the sign-in screen
@@ -591,7 +635,21 @@ export function createApp(opts: AppOptions) {
       log.error(`hub: unhandled ${(err as Error).name}: ${(err as Error).message}`);
     return c.json(body, status, headers ?? {});
   });
-  app.notFound((c) => c.json(NOT_FOUND_BODY, 404));
+  app.notFound((c) => {
+    const auth = c.get("auth");
+    const isPublicItem = config.authMode !== "cloudflare-access" && c.req.path.startsWith("/i/");
+    if (
+      (isPublicItem || (auth && auth.via !== "agent")) &&
+      isDocumentRequest(c) &&
+      !/^\/(?:api|assets|mcp|g|auth|oauth|\.well-known|device|settings\/tokens|slack|cdn-cgi)(?:\/|$)/i.test(
+        c.req.path,
+      )
+    ) {
+      const target = recoveryPath(new URL(c.req.url), config.appOrigin);
+      return c.html(unavailablePage(config.brandName, target), 404, pageHeaders(config));
+    }
+    return c.json(NOT_FOUND_BODY, 404);
+  });
 
   // Slack's events: authenticated by the request signature, not by sign-in, so this route
   // is registered before the sign-in middleware and skipped by it.
@@ -721,6 +779,11 @@ export function createApp(opts: AppOptions) {
     if (config.authMode === "dev" && isDevPublic(c.req.method, c.req.path, allowTokenPages)) return next();
     if (config.authMode === "oidc" && isBrowserShellPublic(c.req.method, c.req.path, allowTokenPages)) {
       return next();
+    }
+    // Malformed item navigations have no application route or identity yet.
+    // Terminate here with a static response. Do not authorize any new handlers.
+    if (config.authMode !== "cloudflare-access" && c.req.path.startsWith("/i/") && isDocumentRequest(c)) {
+      return c.notFound();
     }
     return authenticator.middleware(c, next);
   });
@@ -2595,18 +2658,40 @@ export function createApp(opts: AppOptions) {
   // Guests can see only the current version. Recheck the link after the worker finishes,
   // including on refusal, before returning either the preview or its fallback card.
   async function prepareGuestHtml(rawToken: string, signal: AbortSignal) {
-    const data = await readGuestVersionBytes(deps, rawToken, { forDownload: false });
-    if (data.access.item.kind !== "html") throw invalid("guest render is for html items only");
+    let versionId: string | undefined;
+    let release: (() => void) | undefined;
     let html: string | undefined;
     let unavailable: HttpError | undefined;
     try {
-      html = (await prepareHubHtml(new TextDecoder().decode(data.bytes), { mode: "static" }, signal)).html;
+      // Retain the version for reauthorization, not the blob, while the worker runs.
+      const { orgId, item, source } = await readGuestVersionBytes(deps, rawToken, {
+        forDownload: false,
+        async beforeRead(access, size) {
+          if (access.item.kind !== "html") throw invalid("guest render is for html items only");
+          versionId = access.item.versionId;
+          release = await reservePreviewInput(size, signal);
+        },
+      }).then(({ access, bytes }) => ({
+        orgId: access.orgId,
+        item: access.item,
+        source: new TextDecoder().decode(bytes),
+      }));
+      const prepared = await prepareHubHtml(source, { mode: "static" }, signal, {
+        orgId,
+        itemId: item.id,
+        versionId: item.versionId,
+        dataClass: item.dataClass,
+        audience: "guest",
+      });
+      html = prepared.html;
     } catch (err) {
       if (err instanceof HtmlRenderError) unavailable = ops.renderUnavailable(ctx, err);
       else if (!(err instanceof StaticSanitiseError)) throw err;
+    } finally {
+      release?.();
     }
     const access = await resolveGuestAccess(deps, rawToken, { auditOpen: false });
-    if (access.item.versionId !== data.access.item.versionId) throw new NotFoundError("guest link");
+    if (access.item.versionId !== versionId) throw new NotFoundError("guest link");
     return { access, html, unavailable };
   }
 
@@ -2710,7 +2795,7 @@ export function createApp(opts: AppOptions) {
       const prepared = await prepareGuestHtml(rawToken, c.req.raw.signal);
       access = prepared.access;
       staticHtml = prepared.html;
-      retryHtml = !!prepared.unavailable;
+      retryHtml = prepared.unavailable?.status === 503;
     } else if (
       (access.item.kind === "docx" || access.item.kind === "xlsx") &&
       ops.hasGuestPdfPreview(ctx.renditions, access.item.kind, access.item.dataClass)
@@ -2802,15 +2887,22 @@ export function createApp(opts: AppOptions) {
   const pageRoutes = allowTokenPages ? [...PAGE_ROUTES, ...TOKEN_PAGE_ROUTES] : [...PAGE_ROUTES];
   for (const route of pageRoutes) {
     app.get(route, async (c) => {
-      if (route === "/i/:id") {
+      if (route === "/i/:id" || route === "/i/:id/") {
         const rawId = c.req.param("id");
         const id = rawId ? normalizeId(rawId, "item") : null;
         const url = new URL(c.req.url);
-        const version = url.searchParams.get("v");
+        const versions = url.searchParams.getAll("v");
+        const version = versions[0];
         const versionId = version ? normalizeId(version, "version") : null;
-        if (id && (id !== rawId || (versionId && versionId !== version))) {
-          if (versionId) url.searchParams.set("v", versionId);
-          return c.redirect(`/i/${id}${url.search}`, 308);
+        // Never silently change an invalid revision link into a request for latest.
+        if (!id || versions.length > 1 || (versions.length === 1 && !versionId)) return c.notFound();
+        if (url.pathname !== `/i/${id}` || (versionId && versionId !== version)) {
+          const params = new URLSearchParams();
+          if (versionId) params.set("v", versionId);
+          if (url.searchParams.get("panel") === "comments") params.set("panel", "comments");
+          if (url.searchParams.get("diagnostics") === "1") params.set("diagnostics", "1");
+          const query = params.toString();
+          return c.redirect(`/i/${id}${query ? `?${query}` : ""}`, 308);
         }
       }
       return page(c);

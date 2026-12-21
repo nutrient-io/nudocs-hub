@@ -59,6 +59,29 @@ const attrEscape = (v: string) =>
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
 
+/** Always static. No item lookup or sign-in is needed to diagnose a broken address. */
+export function unavailablePage(brandName: string, target: string | null): string {
+  const brand = attrEscape(brandName);
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Link unavailable · ${brand}</title>
+<style>
+  :root{color-scheme:light dark;font:16px/1.5 system-ui,sans-serif}
+  body{display:grid;place-items:center;min-height:100svh;margin:0}
+  main{max-width:28rem;overflow-wrap:anywhere;padding:1.5rem}
+  h1{margin:1rem 0;font-size:clamp(1.6rem,5vw,2.2rem);line-height:1.15;letter-spacing:-.03em}
+  nav{display:flex;align-items:center;flex-wrap:wrap;gap:1rem;margin-top:1.5rem}
+  a{color:inherit;padding:.75rem 0;font-weight:600}
+  .open{background:CanvasText;color:Canvas;border-radius:.5rem;padding:.75rem 1rem;text-decoration:none}
+</style></head><body><main data-testid="link-unavailable">
+<strong>${brand}</strong>
+<h1>${target ? "This link contains extra text" : "This page isn’t available"}</h1>
+<p>${target ? "The same artifact address appears twice. Open the clean link to continue with your existing access." : "Check the address or ask the sender for a new link."}</p>
+<nav>${target ? `<a class="open" href="${attrEscape(target)}">Open artifact</a>` : ""}<a href="/">Back to the library</a></nav>
+</main></body></html>`;
+}
+
 /** What the front end reads from `<meta name="ah-config">` before its first API call. */
 export function pageConfig(config: Pick<Config, "authMode" | "appOrigin"> & { brandName?: string }) {
   return {

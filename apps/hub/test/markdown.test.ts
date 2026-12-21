@@ -13,7 +13,7 @@ import {
 } from "@artifact-hub/core";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import postgres from "postgres";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { RENDITION_TEXT_CAUTION } from "../src/mcp.js";
 import type { RenditionRoute, RenditionsContext } from "../src/ops.js";
 import { RenditionBuilds } from "../src/rendition-builds.js";
@@ -472,11 +472,21 @@ describe("get: the Markdown rendition", () => {
       item_id: pub.item.id,
       people: [{ email: viewer.email, role: "viewer" }],
     });
-    const pending = call(viewer.client, "get", { item_id: pub.item.id });
-    await producer.started;
-    await ok(owner.client, "share", { item_id: pub.item.id, remove_people: [viewer.email] });
-    const r = await pending;
-    release();
+    // The producer must still be blocked when the caller's wait expires. Advance
+    // the request timer only after the revocation has committed, even on a slow CI host.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const r = await (async () => {
+      try {
+        const pending = call(viewer.client, "get", { item_id: pub.item.id });
+        await producer.started;
+        await ok(owner.client, "share", { item_id: pub.item.id, remove_people: [viewer.email] });
+        await vi.advanceTimersByTimeAsync(300);
+        return await pending;
+      } finally {
+        vi.useRealTimers();
+        release();
+      }
+    })();
     expect(r.isError).toBe(true);
     expect(r.body.error.code).toBe("not_found");
     const metadata = (await auditRows(pub.item.id)).filter(
@@ -503,14 +513,19 @@ describe("get: the Markdown rendition", () => {
       item_id: pub.item.id,
       people: [{ email: viewer.email, role: "viewer" }],
     });
-    const pending = hub.app.request(`/api/cli/items/${pub.item.id}/versions/current/markdown`, {
-      headers: viewer.headers,
-    });
-    await producer.started;
-    await ok(owner.client, "share", { item_id: pub.item.id, remove_people: [viewer.email] });
-    const res = await pending;
-    release();
-    expect(res.status).toBe(404);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const pending = hub.app.request(`/api/cli/items/${pub.item.id}/versions/current/markdown`, {
+        headers: viewer.headers,
+      });
+      await producer.started;
+      await ok(owner.client, "share", { item_id: pub.item.id, remove_people: [viewer.email] });
+      await vi.advanceTimersByTimeAsync(300);
+      expect((await pending).status).toBe(404);
+    } finally {
+      vi.useRealTimers();
+      release();
+    }
   });
 
   it("gives nothing to someone without access, and does not call the producer", async () => {
@@ -613,12 +628,18 @@ describe("builds in flight at shutdown (position 3)", () => {
     });
     // The slow one stops only when its signal is aborted, as the DWS producer does.
     slow.gate = null;
+    let markRunning = () => {};
+    const running = new Promise<void>((resolve) => {
+      markRunning = resolve;
+    });
     const slowProduce = slow.produce.bind(slow);
     slow.produce = async (input) => {
       await new Promise<void>((_, reject) => {
+        input.signal?.throwIfAborted();
         input.signal?.addEventListener("abort", () =>
           reject(Object.assign(new Error("aborted"), { name: "AbortError" })),
         );
+        markRunning();
       });
       return slowProduce(input);
     };
@@ -634,9 +655,27 @@ describe("builds in flight at shutdown (position 3)", () => {
       (producer as unknown as { itemId: string }).itemId = pub.item.id;
       (producer as unknown as { versionId: string }).versionId = pub.version.id;
     }
+    await within(Promise.all([quick.started, running]), 5_000, "both producers running");
     expect(builds.inFlight).toBe(2);
-    setTimeout(release, 50);
-    const drained = await builds.drain(300);
+    // Capture only the synchronous grace timer. Leave the database, lease
+    // renewal and settle timers on real time while the quick build commits.
+    const endGrace = vi.fn();
+    vi.stubGlobal("setTimeout", endGrace);
+    const draining = (() => {
+      try {
+        return builds.drain(300);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    })();
+    release();
+    try {
+      expect(endGrace).toHaveBeenCalledWith(expect.any(Function), 300);
+      await expect.poll(() => builds.inFlight, { timeout: 5_000 }).toBe(1);
+    } finally {
+      endGrace.mock.calls[0]?.[0]();
+    }
+    const drained = await within(draining, 5_000, "drain completed");
     expect(drained).toEqual({ finished: 1, cancelled: 1 });
     expect(builds.inFlight).toBe(0);
     const q = quick as unknown as { versionId: string };
