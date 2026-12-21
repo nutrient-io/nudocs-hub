@@ -10,7 +10,7 @@ and NuDocs Hub follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ## [Unreleased]
 
-## [0.1.4] - 2026-12-20 - Sample reviews and more reliable HTML previews
+## [0.1.4] - 2026-12-21 - Sample reviews, mobile links and more reliable HTML previews
 
 An empty library now offers six reports with fictional data. Choose a campaign recap, project update, purchase request, invoice reconciliation, sales forecast or onboarding checklist. Hub creates a private copy that you can comment on and revise.
 
