@@ -104,6 +104,14 @@ When finished, `docker compose -f docker-compose.local.yml down` stops the local
 |---|---|---|
 | <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/library-dark.png" /><img src=".github/assets/library-light.png" alt="NuDocs Hub Library showing Word, PDF, and HTML artifacts with review status" /></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/pdf-viewer-dark.png" /><img src=".github/assets/pdf-viewer-light.png" alt="NuDocs Hub displaying the fictional operations report in the browser PDF viewer" /></picture> | ![Sample page on hub.nudocs.ai showing the fictional Word proposal as a read-only PDF preview](.github/assets/guest-docx-preview.png) |
 
+### Troubleshoot an artifact link
+
+If a pasted link contains extra text, Hub offers **Open artifact** only when it recognizes the same artifact address twice. This opens the clean link with the usual sign-in and access checks. Ask the sender for a new link if Hub cannot identify one safely.
+
+To investigate a blank preview or repeated loading, append `?diagnostics=1` to an item URL, or `&diagnostics=1` if it already has a query. Open **Diagnostics** in the lower left. The tab keeps up to 64 events across visits when session storage is available. The report contains event names and elapsed seconds, without URLs, artifact content, account details or raw errors. Hub does not upload it. Use **Copy report** to share it manually or **Stop and clear** to erase it and remove the flag.
+
+Each new page starts a new clock. A second render request within the same page can mean a preview retry. **Frame ready** records the HTML viewer handshake. For a native PDF, Hub records the preview request because the browser controls rendering. A browser can hide redirects before Hub starts, so the report cannot confirm every sign-in step or identify the cause of a browser crash.
+
 ## Images and optional document processing
 
 **NuDocs Hub 0.1.4 ships one image**, `ghcr.io/nutrient-io/nudocs-hub-oss:0.1.4`, for Linux AMD64 and ARM64. It includes interactive HTML review, read-only browser PDF preview and downloads of original Office files. It works without a Nutrient account.

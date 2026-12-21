@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, downloadUrl, errorMessage } from "../../../api/client";
 import type { Render } from "../../../api/types";
 import { api } from "../../../app/api";
+import { recordViewerEvent } from "../../../app/viewerDiagnostics";
 import { ActionButton, InlineAlert, ProgressSpinner } from "../../../components/ui";
 import { itemKeys } from "../queries";
 import { HtmlComments } from "./HtmlComments";
@@ -74,6 +75,7 @@ export function HtmlViewer({
       return api.bridge(r.item_id, r.version_id, renderId, message, signal);
     };
 
+    recordViewerEvent("Frame starting");
     const mounted: MountedArtifact = mountArtifact(container, {
       contentOrigin: r.content_origin,
       mode: r.mode,
@@ -99,6 +101,7 @@ export function HtmlViewer({
       try {
         await mounted.rendered;
         if (!isCancelled()) {
+          recordViewerEvent("Frame ready");
           setState((prev) =>
             prev.status === "loading" || (prev.status === "mounting" && prev.render === r)
               ? { status: "rendered", render: r }
@@ -108,6 +111,7 @@ export function HtmlViewer({
       } catch (err) {
         mounted.destroy();
         if (!isCancelled()) {
+          recordViewerEvent("Frame failed");
           setCommentTransport(null);
           setState({ status: "error", message: errorMessage(err) });
         }
@@ -135,6 +139,7 @@ export function HtmlViewer({
       try {
         const r = await api.render(item.id, version.id, controller.signal);
         if (cancelled) return;
+        recordViewerEvent("HTML loaded");
         if (r.capabilities.includes("viewer")) {
           setState({ status: "mounting", render: r });
           return;
@@ -144,6 +149,7 @@ export function HtmlViewer({
         directMount = startMountRef.current(container, r, () => cancelled);
       } catch (err) {
         if (cancelled) return;
+        recordViewerEvent("Render failed");
         if (err instanceof ApiError && err.code === "cannot_render_static")
           setState({ status: "cannot-render-static" });
         else

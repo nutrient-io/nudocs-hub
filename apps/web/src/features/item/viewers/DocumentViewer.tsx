@@ -1,4 +1,6 @@
+import { useEffect } from "react";
 import { downloadUrl, inlinePdfUrl } from "../../../api/client";
+import { recordViewerEvent } from "../../../app/viewerDiagnostics";
 import { ActionButton } from "../../../components/ui";
 import { KIND_LABEL } from "../../../lib/format";
 import type { ViewerProps } from "./types";
@@ -7,6 +9,10 @@ import styles from "./viewers.module.css";
 /** Native PDF display and original downloads require no external services. */
 export function DocumentViewer({ item, version }: ViewerProps) {
   const kind = KIND_LABEL[item.kind];
+  useEffect(() => {
+    // Native PDF plugins do not consistently emit iframe load events.
+    recordViewerEvent(item.kind === "pdf" ? "PDF preview requested" : "Download view");
+  }, [item.kind]);
   if (item.kind === "pdf") {
     return (
       <div className={styles.viewer} data-testid="native-pdf-viewer">

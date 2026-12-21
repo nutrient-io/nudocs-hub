@@ -1,0 +1,58 @@
+.panel {
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left));
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  max-width: min(390px, calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  max-height: calc(100dvh - 36px - env(safe-area-inset-bottom));
+  overflow: auto;
+  z-index: 100;
+  background: var(--bui-color-background-primary-subtle);
+  color: var(--bui-color-text-primary);
+  border: 1px solid var(--bui-color-border-subtle);
+  box-shadow: var(--ah-shadow-md);
+  border-radius: 12px;
+  font: 500 14px / 1.45 var(--ah-font-sans);
+}
+.panel summary {
+  padding: 12px 16px;
+  cursor: pointer;
+}
+.body {
+  padding: 0 16px 12px;
+}
+.body p {
+  font-weight: 400;
+  margin: 4px 0 12px;
+}
+.body textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  white-space: pre;
+  background: var(--ah-code-bg);
+  color: inherit;
+  font: 13px / 1.5 var(--ah-font-mono);
+  border: 0;
+  border-radius: 6px;
+  padding: 8px;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.actions button {
+  font: inherit;
+  cursor: pointer;
+  color: inherit;
+  border: 1px solid var(--bui-color-border-medium);
+  padding: 6px 12px;
+  min-height: 44px;
+  border-radius: 8px;
+  background: transparent;
+}
+.actions button:first-child {
+  background: var(--bui-color-text-primary);
+  color: var(--bui-color-background-primary-subtle);
+}

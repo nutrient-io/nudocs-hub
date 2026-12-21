@@ -305,6 +305,7 @@ describe("no credentials", () => {
   const DEV_PUBLIC = new Set([
     "GET /",
     "GET /i/:id",
+    "GET /i/:id/",
     "GET /getting-started",
     "GET /getting-started/",
     "GET /welcome",
@@ -343,6 +344,7 @@ describe("no credentials", () => {
   const WEB_ROUTES = [
     "GET /",
     "GET /i/:id",
+    "GET /i/:id/",
     "GET /getting-started",
     "GET /getting-started/",
     "GET /welcome",
@@ -380,12 +382,12 @@ describe("no credentials", () => {
               "GET /mcp",
               "DELETE /mcp",
               "GET /g/:token",
-              ...WEB_ROUTES.slice(0, 8),
+              ...WEB_ROUTES.slice(0, 9),
               "GET /settings/tokens",
               "GET /settings/tokens/",
               "GET /device",
               "GET /device/",
-              ...WEB_ROUTES.slice(8),
+              ...WEB_ROUTES.slice(9),
             ];
       expect(routes.filter((r) => !r.path.startsWith("/api/")).map((r) => `${r.method} ${r.path}`)).toEqual(
         expectedNonApi,
@@ -436,7 +438,7 @@ describe("no credentials", () => {
     const users = async () =>
       ((await t.handle.sql`SELECT count(*)::int AS n FROM users`)[0] as { n: number }).n;
     const before = await users();
-    for (const path of ["/", "/i/itm_x", "/getting-started", "/welcome"]) {
+    for (const path of ["/", "/i/01ARZ3NDEKTSV4RRFFQ69G5FAV", "/getting-started", "/welcome"]) {
       const res = await hub.app.request(path);
       expect(res.status, path).toBe(200);
       expect(res.headers.get("content-type"), path).toBe("text/html; charset=utf-8");

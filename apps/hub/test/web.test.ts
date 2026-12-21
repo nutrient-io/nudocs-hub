@@ -180,7 +180,7 @@ describe("pages", () => {
     const fixture = await readFile(join(WEB_FIXTURE, "index.html"), "utf8");
     for (const path of [
       "/",
-      "/i/itm_0190a1b2",
+      "/i/01ARZ3NDEKTSV4RRFFQ69G5FAV",
       "/getting-started",
       "/getting-started/",
       "/welcome",
@@ -353,6 +353,79 @@ describe("assets", () => {
 
 describe("cloudflare-access mode", () => {
   const accessHub = (env: Record<string, string> = {}) => makeHub(t.db, accessEnv(idp, env));
+
+  it("recovers duplicated item links only for signed-in HTML navigations on the right host", async () => {
+    const hub = accessHub();
+    const id = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+    const item = `${APP_ORIGIN}/i/${id}`;
+    const prefix = `${item}%20discard-me%20`;
+    const url = prefix + item;
+    const headers = { Accept: "text/html", "Sec-Fetch-Dest": "document" };
+    for (const path of [url, `${item}/`]) expect((await hub.app.request(path, { headers })).status).toBe(401);
+    const auth = { ...headers, "Cf-Access-Jwt-Assertion": await idp.sign({ email: email("recovery") }) };
+    const get = (path: string) => hub.app.request(path, { headers: auth });
+    expect((await get(`${item}/`)).headers.get("location")).toBe(`/i/${id}`);
+    for (const link of [
+      url,
+      prefix + item.toLowerCase(),
+      prefix + item.replace("://", ":/"),
+      `${url}/`,
+      `${item}/%20discard-me%20${item}`,
+      `${item}/%20discard-me%20${item}/`,
+    ]) {
+      const res = await get(`${link}?diagnostics=1`);
+      expect(res.status).toBe(404);
+      expect(res.headers.get("content-type")).toContain("text/html");
+      expect(res.headers.get("location")).toBeNull();
+      expect(res.headers.get("cache-control")).toContain("no-store");
+      expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+      const text = await res.text();
+      expect(text).toContain(`href="/i/${id}?diagnostics=1"`);
+      expect(text).not.toMatch(/discard-me|https?:|<script/i);
+    }
+    for (const broken of [
+      `${prefix}https://other.test/i/${id}`,
+      `${prefix}${item.slice(0, -1)}Z`,
+      `${url}?v=${id}`,
+      `${item}%20extra`,
+      `${item}%`,
+      `${item}%20extra%20https%3A%2F%2Fother.test`,
+      `${item}/?v=bad%20extra`,
+      `${item}?v=`,
+      `${item}?v=${id}&v=${id}`,
+      `${APP_ORIGIN}/unknown-page`,
+    ]) {
+      const res = await get(broken);
+      expect(res.status, broken).toBe(404);
+      expect(res.headers.get("content-type")).toContain("text/html");
+      const html = await res.text();
+      expect(html).toContain('data-testid="link-unavailable"');
+      expect(html).not.toMatch(/Open artifact|discard-me|<script/);
+    }
+    for (const path of [
+      "/api/missing",
+      "/assets/no.js",
+      "/g/bad/path",
+      "/auth/unknown",
+      "/oauth/missing",
+      "/.well-known/missing",
+      "/device/foo",
+    ]) {
+      expect(await (await get(APP_ORIGIN + path)).json()).toEqual(NOT_FOUND);
+    }
+    expect(
+      await (await hub.app.request(url, { headers: { ...auth, Accept: "application/json" } })).json(),
+    ).toEqual(NOT_FOUND);
+    expect(
+      await (await hub.app.request(url, { headers: { ...auth, "Sec-Fetch-Dest": "iframe" } })).json(),
+    ).toEqual(NOT_FOUND);
+    expect(
+      await (await hub.app.request(url, { method: "POST", headers: { ...auth, ...SAME_SITE } })).json(),
+    ).toEqual(NOT_FOUND);
+    const head = await hub.app.request(url, { method: "HEAD", headers: auth });
+    expect(head.status).toBe(404);
+    expect(await head.text()).toBe("");
+  });
 
   it("pages and assets need the Access identity like everything else", async () => {
     const hub = accessHub();

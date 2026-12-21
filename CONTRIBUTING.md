@@ -32,6 +32,17 @@ pnpm test
 pnpm test:e2e
 ```
 
+### Mobile release check
+
+Before tagging 0.1.4, run the mobile link suite on WebKit and record the result against the release candidate commit. Keep the PostgreSQL service from the verification steps running.
+
+```sh
+pnpm --filter @artifact-hub/web exec playwright install webkit
+E2E_IPHONE=1 pnpm --filter @artifact-hub/web exec playwright test --project=iphone
+```
+
+Also open a test artifact in Safari on an iPhone. Check a trailing slash, recovery from a duplicated address, an interactive tap and a full minute without an unexpected reload. Use `?diagnostics=1` to distinguish a new navigation from a preview retry. WebKit emulation alone cannot confirm hardware stability.
+
 ### Building Docker Images from Source
 
 By default, `docker-compose.local.yml` and `docker-compose.selfhost.yml` pull prebuilt GHCR release images. To build the Hub container from your local working tree instead, layer `docker-compose.build.yml`:
