@@ -32,6 +32,15 @@ pnpm test
 pnpm test:e2e
 ```
 
+### CLI publication check
+
+Run `python3 -B scripts/test_cli_publication.py` with Bash and `jq` installed.
+CI runs the same offline check. It executes the GitHub release step from
+`cli-publish.yml` in a temporary directory with synthetic assets and local
+stand-ins for Git, GitHub and uploads. It checks approval, publishing, retry
+and recovery behavior. Hosted runner permissions and signing still require
+the [release checks](docs/RELEASE-CHANNELS.md).
+
 ### Mobile release check
 
 Before tagging an application release, run the mobile link suite on WebKit and record the result against the release candidate commit. Keep the PostgreSQL service from the verification steps running.
