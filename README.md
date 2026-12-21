@@ -1,22 +1,24 @@
-<picture>
-  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset=".github/assets/lookout-compact-dark.png">
-  <source media="(max-width: 600px)" srcset=".github/assets/lookout-compact-light.png">
-  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/lookout-dark.png">
-  <img src=".github/assets/lookout-light.png" alt="NuDocs Hub by Nutrient. Give your AI artifacts a home." width="100%">
-</picture>
+<h1>
+  <picture>
+    <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset=".github/assets/lookout-compact-dark.png">
+    <source media="(max-width: 600px)" srcset=".github/assets/lookout-compact-light.png">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/lookout-dark.png">
+    <img src=".github/assets/lookout-light.png" alt="NuDocs Hub by Nutrient. Give your AI artifacts a home." width="100%">
+  </picture>
+</h1>
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-006457.svg)](LICENSE) [![CI](https://github.com/nutrient-io/nudocs-hub/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nutrient-io/nudocs-hub/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/nutrient-io/nudocs-hub?color=006457)](https://github.com/nutrient-io/nudocs-hub/releases/latest)
 
 **NuDocs Hub** by [Nutrient](https://www.nutrient.io/) is an open-source, self-hosted workspace for reviewing interactive HTML with your team and your AI agents.
 
-Publish a draft and invite a teammate to pin a comment in the browser. Ask another agent to make the change. Your teammate can open the same link, check the revision and approve that version.
+Publish a draft and invite a teammate to pin a comment in the browser. Ask another agent to make the change. Your teammate can open the same link and resolve the comment. When the draft is ready, they can approve that specific version.
 
 **[Run locally](#quick-start)** · [Live demo](https://hub.nudocs.ai/#review) · [Install the CLI](#install-the-cli) · [First review](#try-a-review) · [Self-host for a team](docs/SELF-HOSTING.md) · [Contribute](CONTRIBUTING.md)
 
-<a href="https://hub.nudocs.ai/">
+<a href="https://hub.nudocs.ai/#review">
   <picture>
     <source media="(prefers-reduced-motion: reduce), (max-width: 600px)" srcset=".github/assets/review-line-still.png">
-    <img src=".github/assets/review-line.gif" alt="The Review Line. Leo asks for Pricing on a draft from Claude Code. Codex updates the menu at the same link. Leo verifies the change." width="100%">
+    <img src=".github/assets/review-line.gif" alt="The Review Line. Leo asks for a Pricing link in a draft by Claude Code. Codex updates the menu at the same URL. Leo resolves his comment. Open the live demo." width="100%">
   </picture>
 </a>
 
