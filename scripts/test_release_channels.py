@@ -635,7 +635,7 @@ class OfflineRelease(unittest.TestCase):
         self.legacy = "disabled_manually"
         self.rules = ["creation", "update", "deletion"]
         self.main_rules = main_rules()
-        self.admin_bypass = False
+        self.bypass_fields = {"can_admins_bypass": False}
         self.only_main = "main"
         self.prevent_self = False
         self.ssh_verified = True
@@ -666,12 +666,13 @@ class OfflineRelease(unittest.TestCase):
             return {"protected": self.protected, "commit": {"sha": SHA if self.stale and self.events else TIP}}
         if route == "/rules/branches/main?per_page=100":
             return self.main_rules.copy()
-        if route == "/environments/release":
-            return dict(name="release", can_admins_bypass=self.admin_bypass,
+        if route in ("/environments/release", "/environments/release-cli"):
+            return dict(name=route.removeprefix("/environments/"), **self.bypass_fields,
                         deployment_branch_policy=dict(protected_branches=False, custom_branch_policies=True),
                         protection_rules=[dict(type="required_reviewers", prevent_self_review=self.prevent_self,
                             reviewers=[dict(type="User", reviewer=dict(id=x)) for x in (10, 20)])])
-        if route == "/environments/release/deployment-branch-policies?per_page=100":
+        if route in ("/environments/release/deployment-branch-policies?per_page=100",
+                     "/environments/release-cli/deployment-branch-policies?per_page=100"):
             return dict(total_count=1, branch_policies=[dict(type="branch", name=self.only_main)])
         if route.startswith("/actions/workflows?"):
             return dict(total_count=len(rc.LEGACY_IDS), workflows=[dict(id=n, path="prior", state=self.legacy) for n in rc.LEGACY_IDS])
@@ -882,11 +883,22 @@ class OfflineRelease(unittest.TestCase):
             setattr(self, attr, previous)
 
     def test_governance_required_before_build(self):
-        for changes in (dict(main_rules=main_rules()[:-1]), dict(prevent_self=True), dict(admin_bypass=True),
+        for changes in (dict(main_rules=main_rules()[:-1]), dict(prevent_self=True),
+                        dict(bypass_fields={"can_admins_bypass": True}),
                         dict(only_main="*")):
             with self.subTest(changes=changes), patch.multiple(self, **changes), self.assertRaises(SystemExit):
                 self.dispatch()
             self.assertFalse(self.events)
+
+    def test_both_environments_require_explicit_false_for_admin_bypass(self):
+        for environment in ("release", "release-cli"):
+            self.assertEqual(rc.main_tip(environment), TIP)
+            for fields in ({}, {"can_admins_bypass": True}, {"can_admins_bypass": None},
+                           {"can_admins_bypass": 0}, {"can_admins_bypass": "false"}):
+                with self.subTest(environment=environment, fields=fields), \
+                        patch.object(self, "bypass_fields", fields), self.assertRaisesRegex(SystemExit, "bypass"):
+                    rc.main_tip(environment)
+        self.assertFalse(self.events)
 
     def test_both_publishers_stop_on_any_unretired_legacy_id(self):
         for identity in sorted(rc.LEGACY_IDS):

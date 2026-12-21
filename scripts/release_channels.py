@@ -158,8 +158,9 @@ def check_governance(environment):
     check_main_rules()
     route = "/environments/" + environment
     obj = api(route)
-    require(obj["name"] == environment and obj.get("can_admins_bypass", False) is False,
-            "Unexpected release environment or administrator bypass")
+    require(obj["name"] == environment, "Unexpected release environment")
+    require(obj.get("can_admins_bypass") is False,
+            f"Cannot confirm administrator bypass is disabled for {environment}")
     review = [r for r in obj["protection_rules"] if r["type"] == "required_reviewers"]
     require(len(review) == 1 and review[0].get("prevent_self_review") is False,
             "Require explicit environment approval and allow the dispatching owner to approve")
