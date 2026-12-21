@@ -57,15 +57,28 @@ test("phone links retain pins, render once and keep a bounded local report acros
   });
   const path = `/i/${item.id}`;
   const panel = page.getByTestId("viewer-diagnostics");
+  // The frame can render before the owner's comment permissions arrive.
+  const addComment = page.getByRole("button", { name: "Add comment on page" });
   await page.goto(path);
   await expect(innerLocator(page).getByRole("button")).toBeVisible();
+  await expect(addComment).toBeVisible();
   await expect(panel).toHaveCount(0);
   const query = `?v=${version.id}&diagnostics=1`;
   await page.goto(`${path}/${query}&other=discard`);
   await expect(page).toHaveURL(APP_ORIGIN + path + query);
   const button = innerLocator(page).getByRole("button");
+  await expect(addComment).toBeVisible();
   await button.tap();
-  await page.waitForTimeout(15_000);
+  // Keep the full stability window and let the first comment poll finish before reloading.
+  const [poll] = await Promise.all([
+    page.waitForResponse(
+      (r) => new URL(r.url()).pathname === `/api/items/${item.id}/versions/${version.id}/comment-anchors`,
+      { timeout: 25_000 },
+    ),
+    page.waitForTimeout(15_000),
+  ]);
+  expect(poll.status()).toBe(200);
+  expect(await poll.finished()).toBeNull();
   await expect(button).toHaveText("123");
   await expect(page.locator("iframe")).toHaveCount(1);
   const report = panel.locator("textarea");
@@ -79,11 +92,13 @@ test("phone links retain pins, render once and keep a bounded local report acros
   expect(watch.requests.filter((u) => new URL(u).pathname.endsWith("/render"))).toHaveLength(2);
   await page.reload();
   await expect(report).toHaveValue(/New page[\s\S]*Page reload[\s\S]*Frame ready/);
+  await expect(addComment).toBeVisible();
   await page.goto("/");
   // Complete the library visit before navigating away during session startup.
   await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
   await page.goto(path + query);
   await expect(report).toHaveValue(/Page reload[\s\S]*New page[\s\S]*Frame ready/);
+  await expect(addComment).toBeVisible();
   await panel.locator("summary").click();
   await panel.getByRole("button", { name: "Stop and clear" }).click();
   await expect(panel).toHaveCount(0);
