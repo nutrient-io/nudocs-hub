@@ -80,6 +80,8 @@ test("phone links retain pins, render once and keep a bounded local report acros
   await page.reload();
   await expect(report).toHaveValue(/New page[\s\S]*Page reload[\s\S]*Frame ready/);
   await page.goto("/");
+  // Complete the library visit before navigating away during session startup.
+  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
   await page.goto(path + query);
   await expect(report).toHaveValue(/Page reload[\s\S]*New page[\s\S]*Frame ready/);
   await panel.locator("summary").click();
