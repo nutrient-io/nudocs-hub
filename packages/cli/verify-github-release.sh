@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Verifies GitHub CLI release integrity against immutable tag commit SHAs, release IDs,
-# and exact verified asset (name:id:state) sets. Used by .github/workflows/cli-release.yml
+# and exact verified asset (name:id:state) sets. Used by .github/workflows/cli-publish.yml
 # and packages/cli/publish-release.sh immediately before publishing or promoting latest.json.
 # Note: configure a GitHub tag ruleset (immutable tags for `cli-v*`) to close the remaining
 # cross-service race window after the final conditional write.

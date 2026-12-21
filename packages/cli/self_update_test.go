@@ -1736,12 +1736,12 @@ exit 1
 	//     and transitioning to `uploaded` right after the read!) MUST NOT be deleted; only a
 	//     stale abandoned starter past CLI_RELEASE_STARTER_MIN_AGE_SECS may be deleted, AND the
 	//     release workflow MUST serialize runs per tag via `concurrency`.
-	wfBytes, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "cli-release.yml"))
+	wfBytes, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "cli-publish.yml"))
 	if err != nil {
-		t.Fatalf("read cli-release.yml: %v", err)
+		t.Fatalf("read cli-publish.yml: %v", err)
 	}
-	if !strings.Contains(string(wfBytes), "group: cli-release-${{ github.ref }}") {
-		t.Fatalf("expected per-tag concurrency group in cli-release.yml")
+	if !strings.Contains(string(wfBytes), "group: nudocs-hub-cli-publication") {
+		t.Fatalf("expected serialized CLI concurrency group in cli-publish.yml")
 	}
 
 	recentStarterJSON := `{"id":42,"tag_name":"cli-v1.2.3","draft":true,"prerelease":false,"assets":[{"id":101,"name":"nudocs-hub-linux-amd64","state":"starter","size":0,"updated_at":"2026-12-07T07:29:55Z"}]}`

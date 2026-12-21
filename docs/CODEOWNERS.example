@@ -1,0 +1,8 @@
+# Substitute an existing, visible team with explicit repository write access.
+# Append these five lines last in .github/CODEOWNERS, in this order.
+# Never commit the placeholder. Set RELEASE_OWNER_TEAM to the exact @org/team.
+/.github/CODEOWNERS <existing team>
+/.github/workflows/** <existing team>
+/scripts/** <existing team>
+/Dockerfile <existing team>
+/packages/cli/** <existing team>

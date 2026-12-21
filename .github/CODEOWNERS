@@ -1,0 +1,13 @@
+/.dockerignore @nutrient-io/nudocs-hub-owners
+/.nvmrc @nutrient-io/nudocs-hub-owners
+/docker-compose*.yml @nutrient-io/nudocs-hub-owners
+/pnpm-lock.yaml @nutrient-io/nudocs-hub-owners
+/pnpm-workspace.yaml @nutrient-io/nudocs-hub-owners
+/package.json @nutrient-io/nudocs-hub-owners
+/apps/*/package.json @nutrient-io/nudocs-hub-owners
+/packages/*/package.json @nutrient-io/nudocs-hub-owners
+/.github/CODEOWNERS @nutrient-io/nudocs-hub-owners
+/.github/workflows/** @nutrient-io/nudocs-hub-owners
+/scripts/** @nutrient-io/nudocs-hub-owners
+/Dockerfile @nutrient-io/nudocs-hub-owners
+/packages/cli/** @nutrient-io/nudocs-hub-owners

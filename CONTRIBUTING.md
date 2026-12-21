@@ -34,7 +34,7 @@ pnpm test:e2e
 
 ### Mobile release check
 
-Before tagging 0.1.4, run the mobile link suite on WebKit and record the result against the release candidate commit. Keep the PostgreSQL service from the verification steps running.
+Before tagging an application release, run the mobile link suite on WebKit and record the result against the release candidate commit. Keep the PostgreSQL service from the verification steps running.
 
 ```sh
 pnpm --filter @artifact-hub/web exec playwright install webkit
@@ -131,6 +131,4 @@ Please do **not** open public GitHub issues for security vulnerabilities. Follow
 
 The application release builds one OCI archive for Linux AMD64 and ARM64. The workflow checks the two manifests, attestations, revision, notices and absence of Viewer assets before attaching the archive and its SHA-256 to the release. From a checkout at the release tag, run `python3 scripts/verify-oss-archive.py nudocs-hub.oci.tar "$(git rev-parse HEAD)"` to verify the image index.
 
-The workflow starts with a draft. If a build or registry check fails, retry the failed job. It reuses any attached draft archive, verifies the revision and version again, and compares existing asset digests before uploading missing files. Investigate mismatches before retrying. Published releases are never overwritten.
-
-Private releases attach the verified archive without publishing to a registry. Public application releases require the Actions variable `PUBLISH_GHCR=true` before creating a draft. The OSS package uses the repository name with an `-oss` suffix, e.g. `ghcr.io/nutrient-io/nudocs-hub-oss:0.1.4` for `v0.1.4`. The workflow keeps the GitHub source URL unchanged, compares the registry digest with the inspected index and checks each architecture by digest. Only the newest stable release updates `latest`.
+Follow the [release channels guide](docs/RELEASE-CHANNELS.md) for signed tags, owner dispatch, explicit deployment approval and recovery of verified bytes. Release the CLI through its own protected workflow before the application beta. During the 48-hour minimum observation window keep changes on branches. The guide covers the stable preparation exception and urgent fixes.
