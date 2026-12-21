@@ -54,6 +54,8 @@ type dockerCommand func(input string, args ...string) (string, error)
 func localDocker(ctx context.Context) dockerCommand {
 	return func(input string, args ...string) (string, error) {
 		cmd := exec.CommandContext(ctx, "docker", args...)
+		// A Compose plugin can keep the pipes open after Docker exits or is killed.
+		cmd.WaitDelay = 5 * time.Second
 		cmd.Env = dockerEnv()
 		cmd.Dir = os.TempDir()
 		cmd.Stdin = strings.NewReader(input)
@@ -64,6 +66,9 @@ func localDocker(ctx context.Context) dockerCommand {
 			}
 			if ctx.Err() != nil {
 				return "", ctx.Err()
+			}
+			if errors.Is(err, exec.ErrWaitDelay) {
+				return "", errors.New("Docker exited but its output stayed open; check the local stack before retrying")
 			}
 			if errors.Is(err, exec.ErrNotFound) {
 				return "", errors.New("install Docker with Compose v2 and start the local Docker engine")

@@ -8,9 +8,28 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
+
+func TestLocalDockerBoundsInheritedOutput(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires a POSIX shell")
+	}
+	// Docker reports success, but a plugin still holds its output pipes.
+	// The finite sleep lets the regression fail without hanging the suite.
+	dir := t.TempDir()
+	const docker = "#!/bin/sh\n/bin/sleep 9 &\necho partial\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(docker), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	out, err := localDocker(t.Context())("", "compose", "version")
+	if out != "" || err == nil || !strings.Contains(err.Error(), "output stayed open") {
+		t.Fatalf("expected an output timeout and no partial result, got %q, %v", out, err)
+	}
+}
 
 func TestDockerPluginEnvironment(t *testing.T) {
 	keys := strings.Fields("ProgramFiles ProgramData ProgramW6432 SystemDrive windir PATHEXT ComSpec")
