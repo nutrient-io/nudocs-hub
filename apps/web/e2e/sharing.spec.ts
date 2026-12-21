@@ -64,9 +64,23 @@ test("5. a second person cannot open the item until it is shared with them; then
     "can only share with addresses at nutrient.io",
   );
   await dialog.getByLabel("Add people").fill(bob.email);
-  await dialog.getByRole("button", { name: "Role" }).click();
+  const role = dialog.getByRole("button", { name: "Role" });
+  await role.click();
   await page.getByRole("option", { name: "Commenter" }).click();
-  await dialog.getByRole("button", { name: "Share", exact: true }).click();
+  // Check the completed selection before submitting. Distinguish a missed submit
+  // or a rejected request from a successful grant that never appears in the UI.
+  await expect(page.getByRole("listbox")).toBeHidden();
+  await expect(role).toContainText("Commenter");
+  await expect(dialog.getByLabel("Add people")).toHaveValue(bob.email);
+  const [grant] = await Promise.all([
+    page.waitForResponse(
+      (r) =>
+        r.request().method() === "POST" && new URL(r.url()).pathname === `/api/items/${pub.item.id}/share`,
+      { timeout: 10_000 },
+    ),
+    dialog.getByRole("button", { name: "Share", exact: true }).click(),
+  ]);
+  expect(grant.status()).toBe(200);
   const bobRow = dialog.getByTestId("grant-row").filter({ hasText: bob.email });
   await expect(bobRow).toBeVisible();
   await expect(bobRow.getByRole("button", { name: `Role for ${bob.email}` })).toContainText("Commenter");
