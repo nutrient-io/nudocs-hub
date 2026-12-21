@@ -81,6 +81,57 @@ async function publishBinary(
 }
 
 describe("W3.1 + N16 invited external guests", () => {
+  it("charges every shared preview before loading bytes and frees capacity after refusal", async () => {
+    const hub = makeHub(t.db);
+    const owner = session(email("preview-budget"));
+    const published = await hub.app.request(
+      "/api/items",
+      json("POST", { kind: "html", title: "Report", html: "x".repeat(5 * 1024 * 1024) }, owner),
+    );
+    expect(published.status).toBe(201);
+    const { item } = (await published.json()) as { item: { id: string } };
+    const invite = await hub.app.request(
+      `/api/items/${item.id}/guests`,
+      json("POST", { email: "review@partner.example", allow_download: false }, owner),
+    );
+    expect(invite.status).toBe(201);
+    const path = new URL(((await invite.json()) as { url: string }).url).pathname;
+    const api = `/api/guest/${path.slice(3)}/render`;
+    const reads = vi.spyOn(hub.blobs, "get");
+    let finish = () => {};
+    const held = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    let started = 0;
+    const render = vi.spyOn(renderer, "prepareHubHtml").mockImplementation(async () => {
+      if (++started <= 12) await held;
+      throw new renderer.HtmlRenderError("busy");
+    });
+    const pending = Array.from({ length: 12 }, () => hub.app.request(api));
+    try {
+      await vi.waitFor(() => expect(started).toBe(12), { timeout: 10_000 });
+      const member = `/api/items/${item.id}/versions/current/render`;
+      const reserve = vi.spyOn(renderer, "reservePreviewInput");
+      const more = [hub.app.request(api), hub.app.request(path), hub.app.request(member, { headers: owner })];
+      await vi.waitFor(() => expect(reserve).toHaveBeenCalledTimes(3));
+      expect(reads).toHaveBeenCalledTimes(12);
+      finish();
+      await Promise.all(pending);
+      const [guest, shell, signedIn] = await Promise.all(more);
+      expect(guest?.status).toBe(503);
+      expect(await shell?.text()).toContain('data-state="fallback"');
+      expect(signedIn?.status).toBe(503);
+      expect(reads).toHaveBeenCalledTimes(15);
+      reserve.mockRestore();
+    } finally {
+      finish();
+      await Promise.allSettled(pending);
+      reads.mockRestore();
+      render.mockRestore();
+      vi.restoreAllMocks();
+    }
+  });
+
   it("offers a safe retry for temporary preview failures without changing guest download policy", async () => {
     const log = { warn: vi.fn(), error: vi.fn() };
     const hub = makeHub(t.db, {}, { log });
@@ -132,6 +183,13 @@ describe("W3.1 + N16 invited external guests", () => {
         expect((await hub.app.request(download)).status).toBe(allowDownload ? 200 : 403);
         expect(log.warn.mock.calls).toEqual(Array(2).fill(["hub: HTML preview unavailable (timeout)"]));
         expect(log.error).not.toHaveBeenCalled();
+        fail.mockRejectedValue(new renderer.HtmlRenderError("input_limit"));
+        const oversized = await hub.app.request(`${api}/render`);
+        expect(oversized.status).toBe(413);
+        expect(oversized.headers.has("retry-after")).toBe(false);
+        const fallback = await (await hub.app.request(path)).text();
+        expect(fallback).not.toMatch(/Try again|Private text|<iframe/);
+        expect(fallback.includes(download)).toBe(allowDownload);
       } finally {
         fail.mockRestore();
       }

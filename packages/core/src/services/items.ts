@@ -1283,6 +1283,8 @@ export async function readVersionBytes(
 }
 
 export interface PreparedReadOptions<T> {
+  /** Reserve capacity after authorization, before blob I/O. Released even if preparation fails. */
+  reserveInput?: (size: number) => Promise<() => void>;
   /** Revalidate the live credential before handing over queued output. */
   actorVerification?: ShareActorVerification;
   /** Optional list of approvals embedded in this render that must still be granted. */
@@ -1345,9 +1347,15 @@ export async function readVersionPrepared<T>(
     opts.accept?.(found.item);
     return found;
   });
-  const bytes = await deps.blobs.get({ namespace: actor.orgId, sha256: located.sha256, size: located.size });
   let result: T;
+  let release: (() => void) | undefined;
   try {
+    release = await opts.reserveInput?.(located.size);
+    const bytes = await deps.blobs.get({
+      namespace: actor.orgId,
+      sha256: located.sha256,
+      size: located.size,
+    });
     result = await opts.prepare(bytes, located.item, { id: located.versionId });
   } catch (err) {
     const reason = opts.refusalReason?.(err) ?? null;
@@ -1363,6 +1371,8 @@ export async function readVersionPrepared<T>(
       });
     }
     throw err;
+  } finally {
+    release?.();
   }
   // Nothing is locked during blob I/O or worker execution. Commit the audit only
   // after rechecking the credential, current grants and rendering policy together.

@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -118,9 +120,58 @@ func TestLocalRequiresApprovalOnChange(t *testing.T) {
 }
 
 func TestPinnedLocalTemplate(t *testing.T) {
-	for _, fragment := range []string{"postgres:16-alpine@sha256:", "BLOB_VOLUME_ROOT: /var/lib/nudocs-hub/blobs\n", "nudocs-hub-oss@sha256:"} {
+	for _, fragment := range []string{
+		"postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6\n",
+		"BLOB_VOLUME_ROOT: /var/lib/nudocs-hub/blobs\n",
+		"ghcr.io/nutrient-io/nudocs-hub-oss@sha256:a77c5ee66ff63a6339e470e15bff803a55d270c3493d632fb87344b5bda97dba\n",
+	} {
 		if !strings.Contains(localCompose, fragment) {
 			t.Errorf("missing pinned setting %q", fragment)
+		}
+	}
+}
+
+func TestLocalRejectsOtherHubVersion(t *testing.T) {
+	f, c := newLocalFixture(t)
+	f.server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"ok":true,"version":"0.1.3"}`))
+	})
+	if err := c.local("up", []string{"--port", f.port}, f.docker); err == nil || !strings.Contains(err.Error(), "0.1.4") {
+		t.Fatalf("expected a pinned-version mismatch, got %v", err)
+	}
+	if err := c.local("doctor", nil, f.docker); err == nil {
+		t.Fatal("doctor accepted another Hub version")
+	}
+	if strings.Contains(c.stdout.(*bytes.Buffer).String(), "Local Hub ready") {
+		t.Fatal("advised signing in before the pinned server was ready")
+	}
+}
+
+func TestInterruptedUpgradeRequiresReviewInBothCLIs(t *testing.T) {
+	f, c := newLocalFixture(t)
+	if err := c.local("up", []string{"--port", f.port}, f.docker); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.local("stop", nil, f.docker); err != nil {
+		t.Fatal(err)
+	}
+	f.server.Close()
+	old := localCompose
+	t.Cleanup(func() { localCompose = old })
+	localCompose += "# next distribution\n"
+	interrupted := errors.New("interrupted after migrations")
+	if err := c.local("up", []string{"--upgrade"}, func(input string, args ...string) (string, error) {
+		if args[0] == "compose" && len(args) > 5 && args[5] == "up" {
+			return "", interrupted
+		}
+		return f.docker(input, args...)
+	}); !errors.Is(err, interrupted) {
+		t.Fatalf("expected interrupted upgrade, got %v", err)
+	}
+	for _, template := range []string{localCompose, old} {
+		localCompose = template
+		if err := c.local("up", nil, f.docker); err == nil || !strings.Contains(err.Error(), "--upgrade") || f.up != 1 {
+			t.Fatalf("unreviewed restart after interrupted migration: %v", err)
 		}
 	}
 }

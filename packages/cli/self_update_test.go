@@ -1784,7 +1784,7 @@ func TestInstallScriptDocumentedPinnedPipelineWithoutJSONParser(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX shell pipeline test")
 	}
-	// Pin both the installer script and the CLI version received by sh.
+	// Keep checking the public quickstart while the candidate is unpublished.
 	readmeRaw, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
 	if err != nil {
 		t.Fatal(err)
@@ -1795,6 +1795,16 @@ func TestInstallScriptDocumentedPinnedPipelineWithoutJSONParser(t *testing.T) {
 	}
 	if strings.Contains(string(readmeRaw), "NUDOCS_HUB_VERSION="+version+" curl") {
 		t.Fatalf("README.md must not put NUDOCS_HUB_VERSION before curl in a pipe")
+	}
+
+	// The CLI has its own release tag. Test the next installer independently
+	// of the currently published version, including the exact download URLs.
+	const candidate = "0.1.1"
+	const scriptURL = "https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v" + candidate + "/packages/cli/install.sh"
+	const command = "curl -q --proto '=https' --proto-redir '=https' -fsSL " + scriptURL + " | NUDOCS_HUB_VERSION=" + candidate + " sh"
+	cliReadme, err := os.ReadFile("README.md")
+	if err != nil || !strings.Contains(string(cliReadme), command) {
+		t.Fatalf("CLI README.md must pin both the installer and the binary: %s", command)
 	}
 
 	tmp := t.TempDir()
@@ -1808,7 +1818,7 @@ func TestInstallScriptDocumentedPinnedPipelineWithoutJSONParser(t *testing.T) {
 	}
 
 	// Build a minimal PATH that has NO jq, python3, or node, plus a stub curl serving install.sh,
-	// SHA256SUMS, and the binary locally (exercising the exact documented `curl ... | NUDOCS_HUB_VERSION=1.0.0 sh`).
+	// SHA256SUMS, and the binary locally.
 	for _, tool := range []string{"uname", "mktemp", "rm", "tr", "awk", "grep", "chmod", "mv", "ln", "mkdir", "cat", "sh", "shasum", "sha256sum", "head", "sed", "wc", "install"} {
 		if path, lookErr := exec.LookPath(tool); lookErr == nil {
 			_ = os.Symlink(path, filepath.Join(binDir, tool))
@@ -1817,7 +1827,7 @@ func TestInstallScriptDocumentedPinnedPipelineWithoutJSONParser(t *testing.T) {
 	osName := runtime.GOOS
 	archName := runtime.GOARCH
 	assetName := fmt.Sprintf("nudocs-hub-%s-%s", osName, archName)
-	fakeBin := []byte("#!/bin/sh\necho fake-nudocs-hub-1.0.0\n")
+	fakeBin := []byte("#!/bin/sh\necho fake-nudocs-hub-" + candidate + "\n")
 	sumHex := fmt.Sprintf("%x", sha256.Sum256(fakeBin))
 	installScriptPath, err := filepath.Abs("install.sh")
 	if err != nil {
@@ -1862,13 +1872,13 @@ emit() {
   fi
 }
 case "$url" in
-  */install.sh)
+  %q)
     emit %q
     ;;
-  */cli-v1.0.0/SHA256SUMS)
+  https://github.com/nutrient-io/nudocs-hub/releases/download/cli-v%s/SHA256SUMS)
     emit %q
     ;;
-  */cli-v1.0.0/%s)
+  https://github.com/nutrient-io/nudocs-hub/releases/download/cli-v%s/%s)
     emit %q
     ;;
   *)
@@ -1876,12 +1886,12 @@ case "$url" in
     exit 1
     ;;
 esac
-`, installScriptPath, sumsFile, assetName, assetFile)
+`, scriptURL, installScriptPath, candidate, sumsFile, candidate, assetName, assetFile)
 	if err := os.WriteFile(filepath.Join(binDir, "curl"), []byte(curlStub), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
-	cmd := exec.Command("sh", "-c", "curl -q --proto '=https' --proto-redir '=https' -fsSL https://example.test/install.sh | NUDOCS_HUB_VERSION=1.0.0 sh")
+	cmd := exec.Command("sh", "-c", command)
 	cmd.Env = []string{
 		"PATH=" + binDir,
 		"HOME=" + tmp,
@@ -1891,8 +1901,10 @@ esac
 	if runErr != nil {
 		t.Fatalf("documented pinned pipeline failed on parser-free PATH: %v\n%s", runErr, out)
 	}
-	if _, statErr := os.Stat(filepath.Join(installDir, "nudocs-hub")); statErr != nil {
-		t.Fatalf("expected nudocs-hub binary to be installed: %v\n%s", statErr, out)
+	for _, name := range []string{"nudocs-hub", "nhub"} {
+		if installed, err := os.ReadFile(filepath.Join(installDir, name)); err != nil || !bytes.Equal(installed, fakeBin) {
+			t.Fatalf("expected verified %s binary to be installed: %v\n%s", name, err, out)
+		}
 	}
 }
 

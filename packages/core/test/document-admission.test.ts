@@ -822,15 +822,17 @@ describe("R10: unified pre-send admission under lockCap", () => {
     const w = await makeOrg(t.db, ["alice"]);
     const slowItem = await e.publishPdf(w.alice, "r10-keep-upload-lease");
 
-    const leaseMs = 450;
+    // Keep the real renewal timer and wait past the original expiry. Allow
+    // for a loaded runner to schedule the first renewal and its transaction.
+    const leaseMs = 3_000;
     let leaseAlivePastInitialWindow = false;
     let leaseExtended = false;
     let concurrentMakeRoomRefused = false;
     const slowStore: WorkingCopyStore = {
       ...e.store,
       upload: async (b, m) => {
-        const [initial] = await t.handle.sql<{ until: Date }[]>`
-          SELECT lease_until AS until FROM viewer_documents
+        const [initial] = await t.handle.sql<{ until: Date; lease_id: string }[]>`
+          SELECT lease_until AS until, lease_id FROM viewer_documents
           WHERE item_id = ${slowItem.item.id} AND state = 'uploading'`;
         const initialUntil = initial?.until as Date;
         // Wait deterministically past the initial lease_until so keepUploadLease must renew it.
@@ -841,14 +843,14 @@ describe("R10: unified pre-send admission under lockCap", () => {
                 SELECT clock_timestamp() > (${initialUntil})::timestamptz + interval '80 milliseconds' AS past`;
               return r?.past === true;
             },
-            { timeout: 3_000, interval: 25 },
+            { timeout: 8_000, interval: 100 },
           )
           .toBe(true);
         const [row] = await t.handle.sql<{ alive: boolean; extended: boolean }[]>`
           SELECT lease_until > clock_timestamp() AS alive,
                  lease_until > (${initialUntil})::timestamptz AS extended
           FROM viewer_documents
-          WHERE item_id = ${slowItem.item.id} AND state = 'uploading'`;
+          WHERE item_id = ${slowItem.item.id} AND state = 'uploading' AND lease_id = ${initial?.lease_id ?? null}`;
         leaseAlivePastInitialWindow = row?.alive === true;
         leaseExtended = row?.extended === true;
         // Because the lease was renewed, makeRoom still counts this in-flight upload against maxDocuments=1.

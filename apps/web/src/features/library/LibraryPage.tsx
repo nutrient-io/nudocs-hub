@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorMessage } from "../../api/client";
 import type { DashboardReviewEntry, DataClass, Item, Kind } from "../../api/types";
@@ -38,6 +38,7 @@ import {
   shouldShowCollectionsRow,
   threadAuthorLabel,
 } from "./libraryUtils";
+import { templates } from "./templates";
 
 export const itemsKey = ["items"] as const;
 export const dashboardKey = ["dashboard"] as const;
@@ -85,6 +86,59 @@ export function filterItems(items: Item[], text: string): Item[] {
       .join(" ")
       .toLowerCase()
       .includes(needle),
+  );
+}
+
+function StarterPicker() {
+  const queryClient = useQueryClient();
+  const creating = useRef(false);
+  const create = useMutation({
+    mutationFn: (template: (typeof templates)[number]) => api.publishHtml(template),
+    retry: false,
+    onError: () => {
+      creating.current = false;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: itemsKey });
+      void queryClient.invalidateQueries({ queryKey: dashboardKey });
+    },
+  });
+
+  return (
+    <div className={styles.starters}>
+      <p>
+        Choose a report to create a private copy with sample data. Leave a comment, then ask your agent to
+        revise it.
+      </p>
+      <div className={styles.starterGrid} aria-busy={create.isPending}>
+        {templates.map((template) => (
+          <button
+            key={template.id}
+            type="button"
+            disabled={create.isPending}
+            className={styles.starter}
+            data-testid={`start-template-${template.id}`}
+            onClick={() => {
+              // Guard rapid activations before the pending render disables all six buttons.
+              if (creating.current) return;
+              creating.current = true;
+              // Per-call callbacks only run while this picker is still mounted.
+              create.mutate(template, { onSuccess: ({ item }) => navigate(itemPath(item.id)) });
+            }}
+          >
+            <span className={styles.starterName}>
+              {template.label}
+              <span aria-hidden="true">+</span>
+            </span>
+            <span>{template.prompt}</span>
+          </button>
+        ))}
+      </div>
+      {create.isPending ? <div role="status">Creating {create.variables.label}…</div> : null}
+      {create.isError ? (
+        <div role="alert">Could not create your copy. {errorMessage(create.error)}</div>
+      ) : null}
+    </div>
   );
 }
 
@@ -572,6 +626,9 @@ export function LibraryPage({
 
   const isReviewView = scope === "review";
   const hasActiveFilter = debouncedQuery.length > 0 || collectionId !== "" || scope !== "all";
+  // A new member may already see shared reports in All. Keep starters in their empty Owned view.
+  const showStarters =
+    (scope === "all" || scope === "owned") && !collectionId && !debouncedQuery && !searchInput.trim();
 
   const clearFilters = useCallback(() => {
     setSearchInput("");
@@ -1188,11 +1245,9 @@ export function LibraryPage({
                   />
                 ) : null}
 
-                {query.isSuccess && items.length === 0 && !hasActiveFilter ? (
-                  <EmptyState title="Nothing here yet">
-                    <p>
-                      Items you publish from your AI assistant and items shared with you will appear here.
-                    </p>
+                {query.isSuccess && items.length === 0 && showStarters ? (
+                  <EmptyState title="Start with a template">
+                    <StarterPicker />
                     <a
                       href="/welcome"
                       onClick={linkClick("/welcome")}
@@ -1220,7 +1275,7 @@ export function LibraryPage({
                   </EmptyState>
                 ) : null}
 
-                {query.isSuccess && items.length === 0 && hasActiveFilter ? (
+                {query.isSuccess && items.length === 0 && hasActiveFilter && !showStarters ? (
                   <EmptyState title="No matching items">
                     <p>No item you can see matches your current search or filters.</p>
                     <p>

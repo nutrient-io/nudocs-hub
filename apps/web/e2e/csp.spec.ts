@@ -75,7 +75,7 @@ test("9. the built index.html has no inline script; every screen runs under the 
   const alice = uniqueEmail("alice");
   await devSignIn(page, alice);
   await page.goto("/");
-  await expect(page.getByText("Nothing here yet")).toBeVisible(); // empty library
+  await expect(page.getByRole("heading", { name: "Start with a template" })).toBeVisible(); // empty library
   await expect(page.getByTestId("welcome-starter-link")).toHaveAttribute("href", "/welcome");
   await expect(page.getByRole("link", { name: "Connect Claude, ChatGPT, or another AI" })).toHaveAttribute(
     "href",
@@ -150,7 +150,7 @@ test("9. the built index.html has no inline script; every screen runs under the 
   await page.goto(`/i/${pdf.item.id}`);
   await expect(page.getByTestId("native-pdf-viewer")).toBeVisible();
   await page.goto("/i/itm_does_not_exist");
-  await expect(page.getByTestId("not-found")).toBeVisible();
+  await expect(page.getByTestId("link-unavailable")).toBeVisible();
 
   // Another person's view of a closed item.
   const bob = await person("bob");

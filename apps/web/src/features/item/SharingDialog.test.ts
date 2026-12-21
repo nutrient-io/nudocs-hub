@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { buildRecipientChange, editRecipientEmail, pickRecipient } from "./SharingDialog";
+import { buildRecipientChange, editRecipientEmail, isLocalItemLink, pickRecipient } from "./SharingDialog";
+
+describe("copying a local item link", () => {
+  it("recognises loopback and local development subdomains without matching unrelated hostnames", () => {
+    for (const host of ["localhost", "Hub.LocalHost.", "127.0.0.1", "127.2.3.4", "[::1]"]) {
+      expect(isLocalItemLink(`http://${host}:8080/i/example`)).toBe(true);
+    }
+    for (const host of [
+      "notlocalhost",
+      "localhost.example.org",
+      "127.reports.example.org",
+      "hub.example.org",
+    ]) {
+      expect(isLocalItemLink(`https://${host}/i/example?host=localhost`)).toBe(false);
+    }
+  });
+});
 
 describe("SharingDialog recipient draft state", () => {
   it("submits immutable user_id when picked directly, and clears user_id when manually cleared and retyped", () => {

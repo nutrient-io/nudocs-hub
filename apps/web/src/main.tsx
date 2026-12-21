@@ -10,7 +10,10 @@ import { AppProviders } from "./app/AppProviders";
 import { installBfcacheReloadGuard } from "./app/bfcacheGuard";
 import { readPageConfig } from "./app/pageConfig";
 import { SessionProvider } from "./app/session";
+import { ViewerDiagnosticsPanel } from "./app/ViewerDiagnosticsPanel";
+import { startViewerDiagnostics } from "./app/viewerDiagnostics";
 
+const report = startViewerDiagnostics();
 installBfcacheReloadGuard();
 const page = readPageConfig();
 
@@ -32,6 +35,7 @@ if (!root) throw new Error("#root missing from index.html");
 createRoot(root).render(
   <StrictMode>
     <AppProviders queryClient={queryClient}>
+      {report && <ViewerDiagnosticsPanel report={report} />}
       <SessionProvider page={page}>
         <App />
       </SessionProvider>

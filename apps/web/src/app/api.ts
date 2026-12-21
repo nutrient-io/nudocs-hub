@@ -1,4 +1,5 @@
 import { createApiClient } from "../api/client";
+import { viewerFetch } from "./viewerDiagnostics";
 
 // The app's one API client. A 401 from any call in the current session generation notifies the
 // session, which clears cached data and shows the signed-out state. Bumping the generation on
@@ -27,6 +28,7 @@ export function notifyUnauthorized(): void {
 }
 
 export const api = createApiClient({
+  fetch: viewerFetch,
   onUnauthorized: notifyUnauthorized,
   getSessionGeneration: () => sessionGeneration,
 });

@@ -239,8 +239,28 @@
   font: var(--bui-typography-body-xs-regular-font);
   line-height: 1.45;
 }
+.itemLink {
+  display: grid;
+  gap: var(--bui-spacing-sm);
+  min-width: 0;
+  width: 100%;
+}
+
+.itemUrl {
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.localWarning {
+  color: var(--bui-color-text-primary);
+  font: var(--bui-typography-body-sm-medium-font);
+}
+
 .footerRow {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--bui-spacing-md);

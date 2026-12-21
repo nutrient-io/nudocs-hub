@@ -131,6 +131,7 @@ class Policy(unittest.TestCase):
             ("GITHUB_REPOSITORY_ID", "1"), ("GITHUB_REF", "refs/heads/feature"),
             ("GITHUB_EVENT_NAME", "push"), ("GITHUB_EVENT_NAME", "pull_request"),
             ("RELEASE_OWNER_IDS", ""), ("RELEASE_OWNER_IDS", "10,10"), ("GITHUB_ACTOR_ID", "11"),
+            ("RELEASE_OWNER_IDS", "10,20,30"),
             ("GITHUB_TRIGGERING_ACTOR", "other"),
         ]:
             with self.subTest(key=key), self.assertRaises(SystemExit):
@@ -191,6 +192,18 @@ class Policy(unittest.TestCase):
                 rc.release_state(rc.target(STABLE, SHA), {STABLE[1:]})
 
 
+def main_rules():
+    return [
+        dict(type="pull_request", ruleset_id=7, parameters=dict(
+            required_approving_review_count=0, require_code_owner_review=False,
+            require_last_push_approval=False, required_review_thread_resolution=True)),
+        dict(type="required_status_checks", ruleset_id=7, parameters=dict(required_status_checks=[
+            dict(context=name, integration_id=15368) for name in sorted(rc.CHECKS)])),
+        dict(type="deletion", ruleset_id=7), dict(type="non_fast_forward", ruleset_id=7),
+        dict(type="update", ruleset_id=8),
+    ]
+
+
 class Governance(unittest.TestCase):
     def test_operator_audit_checks_both_routes_without_writes(self):
         roster = {key: ENV[key] for key in ("RELEASE_OWNER_IDS", "RELEASE_SIGNING_KEYS")}
@@ -200,10 +213,12 @@ class Governance(unittest.TestCase):
             self.assertEqual(route, "/actions/variables/" + name)
             return {"value": roster[name]}
         with patch.dict(os.environ, roster), patch.object(rc, "api", side_effect=read), \
+                patch.object(rc, "audit_merge_access") as access, \
                 patch.object(rc, "check_governance") as check, patch.object(rc, "check_tag_rules") as tags, \
                 patch.object(rc, "check_retirement") as retired, patch.object(rc, "run", side_effect=AssertionError):
             rc.audit_settings()
             retired.assert_called_once_with()
+            access.assert_called_once_with()
             self.assertEqual([c.args for c in check.call_args_list], [("release",), ("release-cli",)])
             self.assertEqual([c.args for c in tags.call_args_list], [("v*",), ("cli-v*",)])
             for key in roster:
@@ -214,29 +229,43 @@ class Governance(unittest.TestCase):
                         self.assertRaisesRegex(SystemExit, key):
                     rc.audit_settings()
 
-    def test_latest_push_requires_independent_review_for_both_publishers(self):
-        rule = dict(required_approving_review_count=1, require_code_owner_review=True,
-                    dismiss_stale_reviews_on_push=True, require_last_push_approval=True)
-        for environment in ("release", "release-cli"):
-            route = "/environments/" + environment
-            env = dict(name=environment, deployment_branch_policy=dict(
-                protected_branches=False, custom_branch_policies=True),
-                protection_rules=[dict(type="required_reviewers", prevent_self_review=True,
-                    reviewers=[dict(type="User", reviewer=dict(id=x)) for x in (10, 20)])])
-            params = rule.copy()
-            routes = {"/rules/branches/main?per_page=100": [dict(type="pull_request", parameters=params)],
-                      route: env, route + "/deployment-branch-policies?per_page=100":
-                          dict(total_count=1, branch_policies=[dict(type="branch", name="main")])}
-            with patch.dict(os.environ, ENV), patch.object(rc, "check_codeowners"), \
-                    patch.object(rc, "api", side_effect=routes.__getitem__):
-                rc.check_governance(environment)
-                for wrong in (False, None, "true"):
-                    with self.subTest(env=environment, value=wrong), \
-                            patch.dict(params, require_last_push_approval=wrong), self.assertRaises(SystemExit):
-                        rc.check_governance(environment)
-                del params["require_last_push_approval"]
-                with self.subTest(env=environment, value="missing"), self.assertRaises(SystemExit):
-                    rc.check_governance(environment)
+    def test_solo_merge_requires_pr_only_owner_access_and_ci(self):
+        records = {
+            "/rules/branches/main?per_page=100": main_rules(),
+            "/rulesets/7": dict(bypass_actors=[]),
+            "/rulesets/8": dict(bypass_actors=[
+                dict(actor_type="User", actor_id=x, bypass_mode="pull_request") for x in (10, 20)]),
+        }
+        with patch.dict(os.environ, ENV), patch.object(rc, "api", side_effect=records.__getitem__):
+            rc.audit_merge_access()
+            for actor in (dict(actor_type="Team"), dict(actor_id=30), dict(bypass_mode="always")):
+                with patch.dict(records["/rulesets/8"]["bypass_actors"][0], actor), self.assertRaises(SystemExit):
+                    rc.audit_merge_access()
+            with patch.dict(records["/rulesets/7"], bypass_actors=[dict(actor_type="OrganizationAdmin")]), \
+                    self.assertRaises(SystemExit):
+                rc.audit_merge_access()
+            for rule in (7, 8):
+                with patch.dict(records["/rulesets/" + str(rule)], {}, clear=True), self.assertRaises(SystemExit):
+                    rc.audit_merge_access()
+            with patch.dict(records["/rulesets/8"], bypass_actors=records["/rulesets/8"]["bypass_actors"][:1]), \
+                    self.assertRaises(SystemExit):
+                rc.audit_merge_access()
+
+    def test_refuse_missing_or_combined_main_protections(self):
+        for index in range(len(main_rules())):
+            rules = main_rules()
+            rules.pop(index)
+            with self.subTest(index=index), patch.object(rc, "api", return_value=rules), self.assertRaises(SystemExit):
+                rc.check_main_rules()
+        for field, value in (("context", "Wrong"), ("integration_id", 0)):
+            rules = main_rules()
+            rules[1]["parameters"]["required_status_checks"][0][field] = value
+            with patch.object(rc, "api", return_value=rules), self.assertRaises(SystemExit):
+                rc.check_main_rules()
+        rules = main_rules()
+        rules[-1]["ruleset_id"] = 7
+        with patch.object(rc, "api", return_value=rules), self.assertRaises(SystemExit):
+            rc.check_main_rules()
 
     def test_frozen_main_catches_reverted_runtime_changes(self):
         def history(*args):
@@ -326,9 +355,34 @@ class Governance(unittest.TestCase):
                     run_attempt=1, status="completed", conclusion="success", actor=dict(id=10), updated_at=old)
         job = dict(name=f"Review and publish {tag[1:]} ({SHA})", status="completed", conclusion="success")
         review = dict(state="approved", user=dict(id=20), environments=[dict(name="release")])
-        release = dict(tag_name=tag, draft=False, prerelease=True, body=f"Index digest: `{DIGEST}`",
-                       assets=[dict(state="uploaded", name=n, digest=OLD) for n in (rc.ARCHIVE, rc.CHECKSUM)],
-                       published_at=old)
+        payload = b"beta archive"
+        checksum = rc.hashlib.sha256(payload).hexdigest()
+        sidecar = f"{checksum}  {rc.ARCHIVE}\n".encode()
+        files = {1: payload, 2: sidecar}
+        def asset(name, idx):
+            return dict(id=idx, state="uploaded", name=name,
+                        digest="sha256:" + rc.hashlib.sha256(files[idx]).hexdigest())
+        release = dict(id=78, tag_name=tag, draft=False, prerelease=True, body=f"Index digest: `{DIGEST}`",
+                       assets=[asset(rc.ARCHIVE, 1), asset(rc.CHECKSUM, 2)], published_at=old)
+        verified = []
+        def transport(*args, **kwargs):
+            if args[:2] == ("git", "tag"):
+                return b""
+            if args[:2] == ("git", "show"):
+                self.assertIn(args[2], [SHA + ":LICENSE", SHA + ":NOTICE"])
+                return b"notice"
+            if args[:3] == ("gh", "api", "--paginate"):
+                return remote
+            if args[:2] == ("gh", "api") and "/assets/" in args[-1]:
+                kwargs["output"].write(files[int(args[-1].split("/")[-1])])
+                return
+            if args[0] == rc.sys.executable:
+                self.assertEqual(args[2].read_bytes(), payload)
+                self.assertEqual(args[3:], (SHA, tag[1:]))
+                self.assertEqual((kwargs["cwd"] / "NOTICE").read_bytes(), b"notice")
+                verified.append(args[3:])
+                return ("digest=" + DIGEST).encode()
+            self.fail(args)
         routes = {"/actions/runs/456": info, "/actions/runs/456/approvals": [review],
                   "/actions/runs/456/jobs?filter=latest&per_page=100": dict(jobs=[job]),
                   "/releases/tags/" + tag: release}
@@ -337,9 +391,11 @@ class Governance(unittest.TestCase):
         with patch.dict(os.environ, ENV), patch.object(rc, "approved", wraps=rc.approved), \
                 patch.object(rc, "api", side_effect=routes.__getitem__), \
                 patch.object(rc, "verified_tag", return_value=(SHA, "key")), \
+                patch.object(rc, "run", side_effect=transport), \
                 patch.object(rc, "registry_tags", side_effect=lambda: set(tags)), \
                 patch.object(rc, "remote_digest", side_effect=tags.__getitem__), \
                 patch.object(rc, "check_delta") as delta:
+            remote = b'[[{"name":"v0.2.0-beta.3"}]]'
             self.assertIn(tag, rc.stable_evidence(stable))
             delta.assert_called_once_with(SHA, stable)
             for record, change in [
@@ -349,10 +405,30 @@ class Governance(unittest.TestCase):
                 (info, dict(actor=dict(id=99))), (info, dict(event="push")), (info, dict(conclusion="failure")),
                 (release, dict(draft=True)), (release, dict(body="wrong")), (release, dict(published_at=recent)),
                 (release, dict(assets=[])), (job, dict(conclusion="skipped")), (job, dict(name="skipped")),
-                (review, dict(user=dict(id=10))), (tags, dict(beta=OLD)), (tags, {"0.2.0-beta.4": OLD}),
+                (review, dict(user=dict(id=30))), (tags, dict(beta=OLD)), (tags, {"0.2.0-beta.4": OLD}),
             ]:
                 with self.subTest(change=change), patch.dict(record, change), self.assertRaises(SystemExit):
                     rc.stable_evidence(stable)
+
+            # Repeated policy checks reuse only a byte-verified asset inventory.
+            with patch.dict(review, user=dict(id=10)):
+                self.assertIn(tag, rc.stable_evidence(stable))
+            self.assertEqual(len(verified), 1)
+            with patch.dict(release["assets"][0], digest=OLD), self.assertRaisesRegex(SystemExit, "asset digest"):
+                rc.stable_evidence(stable)
+            with patch.dict(files, {2: b"wrong sidecar"}), \
+                    patch.dict(release["assets"][1], asset(rc.CHECKSUM, 2)), \
+                    self.assertRaisesRegex(SystemExit, "checksum"):
+                rc.stable_evidence(stable)
+            with patch.dict(tags, {tag[1:]: OLD, "beta": OLD}), \
+                    patch.dict(release, body=f"Index digest: `{OLD}`"), \
+                    self.assertRaisesRegex(SystemExit, "Beta archive"):
+                rc.stable_evidence(stable)
+            # A newer tag can arrive while this run waits for approval. It may
+            # still be unpublished, so checking only GHCR misses it.
+            remote = b'[[{"name":"v0.2.0-beta.3"}],[{"name":"v0.2.0-beta.10"}]]'
+            with self.assertRaisesRegex(SystemExit, "latest matching beta"):
+                rc.stable_evidence(stable)
 
     def test_archive_source_and_runtime_labels(self):
         verifier = rc.ROOT / "scripts/verify-oss-archive.py"
@@ -398,18 +474,21 @@ class Governance(unittest.TestCase):
         with patch.dict(os.environ, env), patch.object(rc, "main_tip", return_value=TIP) as tip, \
                 patch.object(rc, "verified_tag", return_value=(TIP, "key")), \
                 patch.object(rc, "validate_ci"), patch.object(rc, "validate_release_checks"), \
-                patch.object(rc, "run", return_value=b"cli-v0.1.0") as runner, \
+                patch.object(rc, "run", side_effect=lambda *args: remote if args[0] == "gh" else b"cli-v0.1.0"), \
                 patch.object(cli, "inventory", return_value=DIGEST), \
                 patch.object(rc, "api", return_value=[dict(state="approved", user=dict(id=20),
                                  environments=[dict(name="release-cli")])]):
+            remote = b'[[{"name":"cli-v0.1.0"}]]'
             cli.check("publish")
             tip.assert_called_once_with("release-cli")
+            with patch.dict(os.environ, GITHUB_ACTOR_ID="20"):
+                cli.check("publish")
             for changes in [dict(REQUEST="cli-v0.1.1-beta.1"), dict(REQUEST=STABLE),
                             dict(ENABLE_CLI_RELEASES=""), dict(GITHUB_REF="refs/heads/other"),
-                            dict(APPROVED_DIGEST=OLD), dict(GITHUB_ACTOR_ID="20"), dict(APPROVED_REVISION=SHA)]:
+                            dict(APPROVED_DIGEST=OLD), dict(GITHUB_ACTOR_ID="30"), dict(APPROVED_REVISION=SHA)]:
                 with self.subTest(changes=changes), patch.dict(os.environ, changes), self.assertRaises(SystemExit):
                     cli.check("publish")
-            runner.return_value = b"cli-v0.1.2"
+            remote = b'[[{"name":"cli-v0.1.0"}],[{"name":"cli-v0.1.2"}]]'
             with self.assertRaises(SystemExit):
                 cli.check("publish")
 
@@ -449,6 +528,7 @@ class OfflineRelease(unittest.TestCase):
         self.tmp = Path(tmp.name)
         self.tag = STABLE
         self.tags = {"latest": OLD, "0.1.0": OLD}
+        self.remote_tags = ["v0.1.0"]
         self.assets = {}
         self.draft = None
         self.events = []
@@ -466,10 +546,10 @@ class OfflineRelease(unittest.TestCase):
         self.ancestor = True
         self.legacy = "disabled_manually"
         self.rules = ["creation", "update", "deletion"]
-        self.review_count = 1
+        self.main_rules = main_rules()
         self.admin_bypass = False
         self.only_main = "main"
-        self.prevent_self = True
+        self.prevent_self = False
         self.ssh_verified = True
         self.verified_digest = DIGEST
         self.reviewer = 20
@@ -478,6 +558,7 @@ class OfflineRelease(unittest.TestCase):
         mocks = [
             patch.dict(os.environ, ENV, GITHUB_STEP_SUMMARY=str(self.tmp / "summary")),
             patch.object(rc, "check_codeowners"),
+            patch.object(rc, "verify_compose_defaults"),
             patch.object(rc, "stable_evidence", return_value="beta run 456"),
             patch.object(rc, "api", self.api), patch.object(rc, "run", self.run_cmd),
             patch.object(rc, "registry_tags", lambda: set(self.tags)),
@@ -496,9 +577,7 @@ class OfflineRelease(unittest.TestCase):
         if route == "/branches/main":
             return {"protected": self.protected, "commit": {"sha": SHA if self.stale and self.events else TIP}}
         if route == "/rules/branches/main?per_page=100":
-            return [dict(type="pull_request", parameters=dict(
-                required_approving_review_count=self.review_count, require_code_owner_review=True,
-                dismiss_stale_reviews_on_push=True, require_last_push_approval=True))]
+            return self.main_rules.copy()
         if route == "/environments/release":
             return dict(name="release", can_admins_bypass=self.admin_bypass,
                         deployment_branch_policy=dict(protected_branches=False, custom_branch_policies=True),
@@ -581,6 +660,8 @@ class OfflineRelease(unittest.TestCase):
                 archive.addfile(info, io.BytesIO(payload))
             return stream.getvalue()
         if args[:3] == ("gh", "api", "--paginate"):
+            if args[-1].endswith("/tags?per_page=100"):
+                return json.dumps([[{"name": tag} for tag in self.remote_tags]]).encode()
             return json.dumps([[self.draft] if self.draft else []]).encode()
         if args[:2] == ("gh", "api") and "/releases/assets/" in args[-1]:
             kwargs["output"].write(self.assets[args[-1].split("/")[-1]])
@@ -655,6 +736,43 @@ class OfflineRelease(unittest.TestCase):
         self.assertEqual(self.tags["latest"], OLD)
         self.assertEqual(self.tags["beta"], DIGEST)
 
+    def test_superseded_beta_stops_before_build(self):
+        self.remote_tags.append("v0.3.0")
+        self.tag = BETA
+        with self.assertRaisesRegex(SystemExit, "older version"):
+            self.dispatch()
+        self.assertEqual(self.events, [])
+
+    def test_beta_retry_and_superseded_repair(self):
+        self.tag = BETA
+        self.remote_tags.append(BETA)
+        self.fail_pull = True
+        with self.assertRaises(ConnectionError):
+            self.dispatch()
+        self.fail_pull = False
+        self.dispatch()
+        self.assertEqual(self.events.count("build"), 1)
+        self.assertEqual(self.events.count("write " + BETA[1:]), 1)
+        self.assertEqual(self.tags.pop("beta"), DIGEST)
+        self.remote_tags.append("v0.3.0-beta.2")
+        with patch.dict(os.environ, REPAIR_ALIAS_FROM="absent", RESUME_DIGEST=DIGEST), \
+                self.assertRaisesRegex(SystemExit, "older version"):
+            rc.repair_target(BETA)
+
+    def test_changed_release_identity_blocks_notes_and_upload_to_registry(self):
+        patches = []
+        def changed(route, **fields):
+            if fields:
+                patches.append(fields)
+            response = self.api(route, **fields)
+            if route == "/releases/3" and not fields:
+                return dict(response, tag_name="v1.0.0")
+            return response
+        with patch.object(rc, "api", side_effect=changed), self.assertRaises(SystemExit):
+            self.dispatch()
+        self.assertEqual(patches, [])
+        self.assertNotIn("write 0.2.0", self.events)
+
     def test_checks_must_be_for_exact_source(self):
         for field, value in [("head_branch","other"),("head_sha",SHA),("status","in_progress")]:
             def mismatch(route):
@@ -677,7 +795,7 @@ class OfflineRelease(unittest.TestCase):
             setattr(self, attr, previous)
 
     def test_governance_required_before_build(self):
-        for changes in (dict(review_count=0), dict(prevent_self=False), dict(admin_bypass=True),
+        for changes in (dict(main_rules=main_rules()[:-1]), dict(prevent_self=True), dict(admin_bypass=True),
                         dict(only_main="*")):
             with self.subTest(changes=changes), patch.multiple(self, **changes), self.assertRaises(SystemExit):
                 self.dispatch()
@@ -700,13 +818,13 @@ class OfflineRelease(unittest.TestCase):
                     cli.check("preflight")
                 self.assertEqual(self.events, [])
 
-    def test_review_rule_drift_after_preparation_stops_publication(self):
+    def test_merge_rule_drift_after_preparation_stops_publication(self):
         def drift(route, **fields):
             result = self.api(route, **fields)
             if route.startswith("/rules/branches/") and self.events:
-                result[0]["parameters"]["require_last_push_approval"] = False
+                result.pop()
             return result
-        with patch.object(rc, "api", side_effect=drift), self.assertRaisesRegex(SystemExit, "review"):
+        with patch.object(rc, "api", side_effect=drift), self.assertRaisesRegex(SystemExit, "main"):
             self.dispatch()
         self.assertFalse(any(s.startswith("write") for s in self.events))
         self.assertIsNone(self.draft)
@@ -734,8 +852,22 @@ class OfflineRelease(unittest.TestCase):
         self.assertEqual(self.events, [])
         self.assertEqual(self.tags["latest"], OLD)
 
-    def test_approval_is_bound_to_different_owner_and_environment(self):
-        for change in ({"reviewer": 10}, {"reviewer": 30}, {"review_target": "preview"},
+    def test_either_owner_can_dispatch_and_approve_but_cannot_skip_approval(self):
+        for actor in (10, 20):
+            for environment in ("release", "release-cli"):
+                with self.subTest(actor=actor, environment=environment):
+                    with patch.object(rc, "api", return_value=[]), self.assertRaises(SystemExit):
+                        rc.approved("202", environment, actor)
+                    for reviewer in (10, 20):
+                        approval = dict(state="approved", user=dict(id=reviewer),
+                                        environments=[dict(name=environment)])
+                        with patch.object(rc, "api", return_value=[approval]):
+                            rc.approved("202", environment, actor)
+                            with self.assertRaises(SystemExit):
+                                rc.approved("202", environment, 30)
+
+    def test_approval_is_bound_to_owner_and_environment(self):
+        for change in ({"reviewer": 30}, {"review_target": "preview"},
                        {"review_state": "rejected"}):
             with self.subTest(change=change), patch.multiple(self, **change), self.assertRaises(SystemExit):
                 self.dispatch()
@@ -829,7 +961,7 @@ class OfflineRelease(unittest.TestCase):
                 rc.repair_target(STABLE)
             with patch.dict(self.tags, {"0.2.1": OLD}), self.assertRaises(SystemExit):
                 rc.repair_target(STABLE)
-            with patch.object(self, "reviewer", 10), self.assertRaises(SystemExit):
+            with patch.object(self, "reviewer", 30), self.assertRaises(SystemExit):
                 rc.repair_alias(STABLE, self.tmp, "publish")
             with patch.dict(os.environ, GITHUB_OUTPUT=str(self.tmp / "repair-plan")):
                 rc.repair_alias(STABLE, self.tmp, "prepare")
@@ -920,9 +1052,26 @@ class OfflineRelease(unittest.TestCase):
             self.dispatch()
 
     def test_block_release_behind_a_newer_main_tag(self):
-        with patch.object(rc, "run", side_effect=[b"[[]]", b"v1.1.0\n"]):
+        with patch.object(rc, "run", side_effect=lambda *args: b"v1.1.0\n" if args[0] == "git" else b"[[]]"):
             with self.assertRaises(SystemExit):
                 rc.release_state(rc.target(STABLE, SHA), set())
+
+    def test_stale_compose_pin_blocks_beta_before_build(self):
+        self.tag = BETA
+        with patch.object(rc, "verify_compose_defaults", side_effect=SystemExit("stale pin")) as check:
+            with self.assertRaisesRegex(SystemExit, "stale pin"):
+                self.dispatch()
+            check.assert_called_once_with(self.tmp / "1" / "prepare/source", self.tag[1:])
+            self.assertEqual(self.events, [])
+
+    def test_compose_pins_rechecked_before_stable_publication(self):
+        with patch.object(rc, "verify_compose_defaults",
+                          side_effect=[None, SystemExit("stale pin")]) as check:
+            with self.assertRaisesRegex(SystemExit, "stale pin"):
+                self.dispatch()
+            self.assertEqual([call.args for call in check.call_args_list],
+                             [(self.tmp / "1" / stage / "source", STABLE[1:]) for stage in ("prepare", "publish")])
+            self.assertIsNone(self.draft)
 
     def test_hygiene_checks_the_selected_commit(self):
         with patch.object(rc, "run", wraps=self.run_cmd) as runner:

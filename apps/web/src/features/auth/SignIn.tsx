@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { errorMessage } from "../../api/client";
+import { loginReturnPath } from "../../app/router";
 import { useSession } from "../../app/session";
+import { recordViewerEvent } from "../../app/viewerDiagnostics";
 import { ActionButton, InlineAlert, TextInput } from "../../components/ui";
 import styles from "./SignIn.module.css";
 
@@ -74,8 +76,6 @@ export function DevSignIn() {
 export function OidcSignIn() {
   const { page } = useSession();
   const brand = page?.brandName ?? "NuDocs Hub";
-  const next = `${window.location.pathname}${window.location.search}`;
-  const loginHref = `/auth/login?next=${encodeURIComponent(next)}`;
 
   return (
     <div className={styles.wrap}>
@@ -88,7 +88,12 @@ export function OidcSignIn() {
           <ActionButton
             label="Sign in"
             variant="primary"
-            onPress={() => window.location.assign(loginHref)}
+            onPress={() => {
+              recordViewerEvent("Sign-in started");
+              window.location.assign(
+                `/auth/login?next=${encodeURIComponent(loginReturnPath(window.location))}`,
+              );
+            }}
             data-testid="oidc-sign-in"
           />
         </div>

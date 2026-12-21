@@ -23,6 +23,9 @@ import (
 //go:embed local-compose.yaml
 var localCompose string
 
+// Keep this health check in sync with the pinned public index in local-compose.yaml.
+const localHubVersion = "0.1.4"
+
 type localStack struct {
 	Project  string `json:"project"`
 	Engine   string `json:"engine"`
@@ -404,6 +407,11 @@ func (c *cli) local(action string, args []string, run dockerCommand) error {
 		} else {
 			if fresh {
 				s.Template = template
+			} else if changed {
+				// Compose may migrate the database before a failed or interrupted
+				// upgrade returns. Neither CLI should assume its schema still fits.
+				// Record the new template only after the new Hub passes health.
+				s.Template = ""
 			}
 			if err := s.save(dir); err != nil {
 				return err
@@ -433,9 +441,15 @@ func (c *cli) local(action string, args []string, run dockerCommand) error {
 		if res.StatusCode != 200 {
 			return fmt.Errorf("Hub health check failed (HTTP %d)", res.StatusCode)
 		}
-		var health struct{ OK bool }
+		var health struct {
+			OK      bool
+			Version string
+		}
 		if json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&health) != nil || !health.OK {
 			return errors.New("unexpected Hub health response; inspect Docker before signing in")
+		}
+		if health.Version != localHubVersion {
+			return fmt.Errorf("expected local Hub %s; check the running image and port before signing in", localHubVersion)
 		}
 		if action == "up" && (!s.Started || changed) {
 			s.Started, s.Template = true, template
@@ -443,7 +457,7 @@ func (c *cli) local(action string, args []string, run dockerCommand) error {
 				return err
 			}
 		}
-		c.out("Local Hub ready at %s\nDevelopment mode. Use sample data only.\nSign in: nhub login --url %s\nStop: nhub stop\n", origin, origin)
+		c.out("Local Hub ready at %s\nNuDocs Hub %s in development mode. Use sample data only.\nSign in: nhub login --url %s\nStop: nhub stop\n", origin, localHubVersion, origin)
 		c.showLocalDestination(origin)
 		return nil
 	}

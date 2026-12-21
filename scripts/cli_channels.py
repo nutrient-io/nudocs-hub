@@ -17,7 +17,7 @@ def source(tag):
     sha, signer = rc.verified_tag(tag)
     rc.require(sha == tip, "CLI tag must match the current main tip")
     selected = tuple(map(int, CLI_TAG.fullmatch(tag).groups()))
-    for name in rc.run("git", "tag", "--list", "cli-v*").decode().splitlines():
+    for name in rc.current_tags("cli-v*"):
         match = CLI_TAG.fullmatch(name)
         if match:
             rc.require(tuple(map(int, match.groups())) <= selected, "CLI release superseded")

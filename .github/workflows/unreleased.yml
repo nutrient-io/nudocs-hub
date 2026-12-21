@@ -1,0 +1,40 @@
+name: Merged since stable
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/unreleased.yml
+      - scripts/unreleased.py
+      - scripts/test_unreleased.py
+  push:
+    branches: [main]
+  release:
+    types: [published]
+  # GitHub suppresses release events from GITHUB_TOKEN. Also refresh on publisher completion.
+  workflow_run:
+    workflows: ["Release", "CLI release", "Application channels", "CLI publication"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Never run a publishing workflow's branch or load its artifacts.
+          ref: ${{ (github.event_name == 'pull_request' || github.event_name == 'push') && github.sha || 'refs/heads/main' }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Test release selection and commit attribution
+        run: python3 -B scripts/test_unreleased.py
+      - name: Report merged work at the checked-out main revision
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/unreleased.py --ref HEAD >> "$GITHUB_STEP_SUMMARY"

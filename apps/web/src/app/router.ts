@@ -7,6 +7,15 @@ export type ItemPanel = "comments";
 
 const VALID_LIBRARY_SCOPES = new Set<string>(["owned", "shared", "review"]);
 
+// The server also accepts legacy typed UUIDs, then canonicalizes them before serving the page.
+function validRouteId(value: string, prefix: "itm_" | "ver_") {
+  return (
+    /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i.test(value) ||
+    (value.startsWith(prefix) &&
+      /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value.slice(prefix.length)))
+  );
+}
+
 export type Route =
   | { name: "library"; scope?: ItemScope; collectionId?: string }
   | { name: "item"; id: string; versionId: string | null; panel?: ItemPanel }
@@ -33,10 +42,23 @@ export function parseRoute(pathname: string, search: string): Route {
   if (item?.[1]) {
     const params = new URLSearchParams(search);
     const v = params.get("v");
+    let id: string;
+    try {
+      id = decodeURIComponent(item[1]);
+    } catch {
+      return { name: "not-found", path: pathname };
+    }
+    if (
+      !validRouteId(id, "itm_") ||
+      params.getAll("v").length > 1 ||
+      (v !== null && !validRouteId(v, "ver_"))
+    ) {
+      return { name: "not-found", path: pathname };
+    }
     const panel = params.get("panel");
     return {
       name: "item",
-      id: decodeURIComponent(item[1]),
+      id,
       versionId: v || null,
       ...(panel === "comments" ? { panel: "comments" as const } : {}),
     };
@@ -75,6 +97,17 @@ export const itemPath = (id: string, versionId?: string | null, opts?: { panel?:
   const query = params.toString();
   return `/i/${encodeURIComponent(id)}${query ? `?${query}` : ""}`;
 };
+
+// Preserve only known item parameters through sign-in. Other flows (device codes,
+// library filters, settings) own their own query strings.
+export function loginReturnPath({ pathname, search }: Pick<Location, "pathname" | "search">) {
+  if (!pathname.startsWith("/i/")) return pathname + search;
+  const route = parseRoute(pathname, search);
+  if (route.name !== "item") return "/";
+  const next = itemPath(route.id, route.versionId, route);
+  if (new URLSearchParams(search).get("diagnostics") !== "1") return next;
+  return `${next}${next.includes("?") ? "&" : "?"}diagnostics=1`;
+}
 
 const listeners = new Set<() => void>();
 const notify = () => {

@@ -167,6 +167,41 @@ test("a commenter's pin follows its HTML element across scrolling, reflow and a 
   await expect(thread.getByText("Can we link to the source?")).toBeVisible();
 });
 
+test.describe("coarse input placement", () => {
+  test.use({ hasTouch: true });
+
+  test("a tap picks a heading exactly once and never activates a button in pin mode", async ({
+    page,
+    request,
+  }) => {
+    await devSignIn(page, uniqueEmail("touch"));
+    const pub = await agentPublishHtml(request, await sessionToken(page), {
+      title: "Campaign review",
+      html: `<h1 style="padding:40px">Campaign recap</h1>
+        <button ontouchstart="this.textContent='Started'" ontouchend="this.textContent='Ended'"
+          onclick="this.textContent=42">Send report</button>`,
+    });
+    await page.goto(`/i/${pub.item.id}`);
+    const frame = await waitForArtifact(page);
+    const add = page.getByRole("button", { name: "Add comment on page" });
+    const composer = page.getByRole("dialog", { name: "New page comment" });
+    const button = innerLocator(page).getByRole("button");
+    for (const target of [innerLocator(page).getByRole("heading"), button]) {
+      await add.tap();
+      await expect
+        .poll(() => frame.evaluate(() => getComputedStyle(document.documentElement).cursor))
+        .toBe("pointer");
+      await target.tap();
+      await expect(composer).toHaveCount(1);
+      await expect(composer.getByRole("textbox")).toBeVisible();
+      await expect(button).toHaveText("Send report");
+      await composer.getByRole("button", { name: "Close comment" }).tap();
+    }
+    await button.tap();
+    await expect(button).toHaveText("42");
+  });
+});
+
 test("placement intercepts an interactive click and resolved pins can be revisited from Comments", async ({
   page,
   request,

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Pipeline review · Illustrative sample</title>
+  <style>
+    * {box-sizing:border-box}
+    body {margin:0;background:#f3f6f8;color:#19283a;font:16px/1.55 system-ui,sans-serif}
+    main {max-width:820px;margin:0 auto;padding:clamp(16px,5vw,44px)}
+    header,footer {font-size:.85rem;color:#4b5e6f}
+    header {display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;border-bottom:1px solid #cbd5df;padding-bottom:14px}
+    h1,h2,p {margin:0}
+    h1 {font-size:clamp(30px,6vw,46px);letter-spacing:-.045em;line-height:1.14;margin:26px 0 6px}
+    h2 {font-size:18px;margin-bottom:10px}
+    section {margin:24px 0;background:white;border:1px solid #d9e1ea;border-radius:14px;padding:clamp(14px,4vw,24px)}
+    .focus {background:#112d43;color:white;border:0}
+    .value {display:block;font-weight:680;font-size:2rem;letter-spacing:-.04em;line-height:1.25}
+    .focus small {color:#a9dfd0}
+    .statement {border-top:1px solid #426376;margin-top:16px;padding-top:16px;font-size:1.2rem}
+    table {table-layout:fixed;width:100%;border-collapse:collapse;font-size:clamp(13px,2.4vw,16px)}
+    th,td {text-align:left;padding:12px 4px;border-bottom:1px solid #dee5ea;overflow-wrap:anywhere}
+    th {color:#455e73;font-weight:600}
+    th:first-child {width:40%}
+    th:last-child,td:last-child {text-align:right}
+    small {font-weight:600}
+    aside {border-left:4px solid #137860;padding:0 16px;margin:22px 0}
+    aside small {color:#12614f}
+    footer {padding-top:20px;border-top:1px solid #cbd5df}
+  </style>
+</head>
+<body>
+  <main>
+    <header><b>NuDocs Hub · Sales</b><span>Fictional data · Illustrative sample</span></header>
+    <h1>Pipeline review</h1>
+    <p>Quarterly outlook</p>
+    <section class="focus" aria-label="Statement for review">
+      <strong class="value">$84,000</strong>
+      <small>Open opportunities</small>
+      <p class="statement">The forecast is $84,000.</p>
+    </section>
+    <section>
+      <h2>Supporting details</h2>
+      <table aria-label="Sample data">
+        <thead><tr><th>Opportunity</th><th>Value</th><th>Probability</th></tr></thead>
+        <tbody>
+          <tr><td>East region expansion</td><td>$36,000</td><td>60%</td></tr>
+          <tr><td>Renewal upgrade</td><td>$28,000</td><td>60%</td></tr>
+          <tr><td>Pilot conversion</td><td>$20,000</td><td>60%</td></tr>
+        </tbody>
+      </table>
+    </section>
+    <aside><small>Suggested review comment</small><p>Separate the unweighted pipeline from the probability-weighted forecast.</p></aside>
+    <footer>Check assumptions before using the projection. The sample contains no booked revenue.</footer>
+  </main>
+</body>
+</html>

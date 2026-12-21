@@ -82,15 +82,37 @@ const REPORT_CSP_VIOLATIONS = `
 
 async function watchContext(context: BrowserContext, w: Watch) {
   await context.addInitScript(REPORT_CSP_VIOLATIONS);
+  const webkit = context.browser()?.browserType().name() === "webkit";
+  let shimRequested = false;
+  let shimPolicy = false;
+  let webkitNotice = false;
   context.on("request", (r) => {
+    if (webkit && fromArtifactFrame(r.url()) && new URL(r.url()).pathname === "/__shim/interactive")
+      shimRequested = true;
     w.requests.push(r.url());
   });
   context.on("response", (r) => {
+    if (
+      webkit &&
+      fromArtifactFrame(r.url()) &&
+      r.headers()["content-security-policy"]?.includes("webrtc 'block'")
+    )
+      shimPolicy = true;
     if (r.status() >= 500)
       w.problems.push(`HTTP ${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`);
   });
   context.on("console", (m) => {
     const text = m.text();
+    // WebKit omits the source for this specific parser notice, which can arrive
+    // before the response. Check the actual policy before accepting the notice.
+    if (
+      shimRequested &&
+      !m.location().url &&
+      text === "Unrecognized Content-Security-Policy directive 'webrtc'.\n"
+    ) {
+      webkitNotice = true;
+      return;
+    }
     if (isSandboxWebrtcNotice(text, m.location().url)) return;
     if (
       m.type() === "warning" &&
@@ -107,6 +129,9 @@ async function watchContext(context: BrowserContext, w: Watch) {
   context.on("weberror", (e) => {
     w.problems.push(`page error: ${e.error().message}`);
   });
+  return () => {
+    if (webkitNotice && !shimPolicy) w.problems.push("Unexpected WebKit notice without a sandbox policy");
+  };
 }
 
 export interface Person {
@@ -128,8 +153,9 @@ export const test = base.extend<Fixtures>({
   watch: [
     async ({ context }, use, testInfo) => {
       const w: Watch = { requests: [], problems: [] };
-      await watchContext(context, w);
+      const verify = await watchContext(context, w);
       await use(w);
+      verify();
       mkdirSync(dirname(REQUEST_LOG), { recursive: true });
       appendFileSync(
         REQUEST_LOG,
@@ -145,20 +171,23 @@ export const test = base.extend<Fixtures>({
     { auto: true },
   ],
   person: async ({ browser, watch }, use) => {
-    const opened: BrowserContext[] = [];
+    const opened: { context: BrowserContext; verify: () => void }[] = [];
     await use(async (name, given) => {
       const context = await browser.newContext({
         baseURL: APP_ORIGIN,
         viewport: { width: 1280, height: 800 },
       });
-      await watchContext(context, watch);
-      opened.push(context);
+      const verify = await watchContext(context, watch);
+      opened.push({ context, verify });
       const page = await context.newPage();
       const email = given ?? uniqueEmail(name);
       await devSignIn(page, email);
       return { email, page, context };
     });
-    for (const c of opened) await c.close();
+    for (const { context, verify } of opened) {
+      await context.close();
+      verify();
+    }
   },
 });
 

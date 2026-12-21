@@ -3,7 +3,7 @@
   "name": "ai.nudocs/hub",
   "title": "NuDocs Hub",
   "description": "Publish and review AI-generated HTML and documents with comments and version approvals.",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "repository": {
     "url": "https://github.com/nutrient-io/nudocs-hub",
     "source": "github"
