@@ -95,7 +95,8 @@ jobs:
     permissions:
       actions: read
       contents: write
-      packages: none
+      # Only this protected job can write the version or promote the alias.
+      packages: write
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -123,6 +124,4 @@ jobs:
           APPROVED_VERSION: ${{ needs.prepare.outputs.version }}
           APPROVED_REVISION: ${{ needs.prepare.outputs.revision }}
           APPROVED_DIGEST: ${{ needs.prepare.outputs.digest }}
-          OSS_PUBLISH_USER: ${{ secrets.OSS_PUBLISH_USER }}
-          OSS_PUBLISH_TOKEN: ${{ secrets.OSS_PUBLISH_TOKEN }}
         run: python3 -B scripts/release_channels.py publish
