@@ -28,7 +28,6 @@ ENV = {
     "ENABLE_OSS_STABLE": "true", "BETA_RUN_ID": "456",
     "PUBLISH_NIGHTLY": "true", "GITHUB_ACTOR_ID": "10", "RELEASE_OWNER_IDS": "10,20",
     "RELEASE_SIGNING_KEYS": "ssh-ed25519 Zml4dHVyZQ==",
-    "OSS_PUBLISH_USER": "publisher", "OSS_PUBLISH_TOKEN": "inert-test-value",
     "NIGHTLY_APPROVAL_ENABLED": "true",
     "GITHUB_ACTOR": "owner", "GITHUB_TRIGGERING_ACTOR": "owner",
     "GITHUB_EVENT_NAME": "workflow_dispatch", "REQUEST": STABLE,
@@ -46,7 +45,9 @@ class Policy(unittest.TestCase):
             self.assertIn("if: ${{ false }}", retired)
         yml = (workflows / "release-channels.yml").read_text()
         self.assertNotIn("  push:", yml)
-        self.assertNotIn("packages: write", yml)
+        self.assertEqual(yml.count("packages: write"), 1)
+        self.assertNotIn("secrets.", yml)
+        self.assertNotIn("OSS_PUBLISH_", yml)
         prepare, publish = yml.split("\n  publish:\n")
         self.assertNotIn(": write", prepare)
         self.assertNotIn("secrets.", prepare)
@@ -54,7 +55,13 @@ class Policy(unittest.TestCase):
         self.assertIn("      queue: max", publish)
         self.assertNotIn("cancel-in-progress:", publish)
         self.assertIn("artifact-ids: ${{ needs.prepare.outputs.artifact }}", publish)
-        self.assertIn("secrets.OSS_PUBLISH_TOKEN", publish)
+        self.assertIn("      packages: write", publish)
+        self.assertIn("      contents: write", publish)
+        self.assertIn("GH_TOKEN: ${{ github.token }}", publish)
+        self.assertNotIn("packages:", prepare)
+        for other in workflows.glob("*.y*ml"):
+            if other.name != "release-channels.yml":
+                self.assertNotIn("packages: write", other.read_text())
 
     def test_enabled_legacy_workflow_or_partial_inventory_blocks(self):
         for workflow in (dict(id=457041010, path="other", state="active"),
@@ -86,13 +93,38 @@ class Policy(unittest.TestCase):
         self.assertNotIn("  schedule:", workflow)
         self.assertNotIn("PUBLISH_NIGHTLY:", workflow)
 
-    def test_tag_rules_must_cover_all_application_tags(self):
-        listing = [dict(target="tag", enforcement="active", id=1)]
-        for includes, excludes in [(["refs/tags/cli-v*"], []), (["refs/tags/v*"], ["refs/tags/v1*"])]:
-            rules = {"rules": [{"type": r} for r in ("update", "deletion", "creation")],
-                     "conditions": {"ref_name": {"include": includes, "exclude": excludes}}}
-            with patch.object(rc, "api", side_effect=[listing, rules]), self.assertRaises(SystemExit):
-                rc.check_tag_rules()
+    def test_ref_policy_blocks_incomplete_coverage_and_ambiguous_permissions(self):
+        routes = ref_rules()
+        with patch.dict(os.environ, ENV), patch.object(rc, "api", side_effect=routes.__getitem__):
+            rc.check_ref_rules(audit=True)
+            for rid in (11, 12, 13):
+                rule = routes[f"/rulesets/{rid}"]
+                for key, wrong in [
+                    ("rules", rule["rules"][1:]),
+                    ("conditions", dict(ref_name=dict(include=["refs/tags/v*"], exclude=[]))),
+                    ("conditions", dict(ref_name=dict(include=["~ALL"], exclude=["refs/tags/test"]))),
+                ]:
+                    with self.subTest(rid=rid, key=key), patch.dict(rule, {key: wrong}), self.assertRaises(SystemExit):
+                        rc.check_ref_rules()
+                # GitHub can redact bypass lists for a read-only Actions token.
+                with patch.dict(rule):
+                    del rule["bypass_actors"]
+                    rc.check_ref_rules()
+                    with self.assertRaises(SystemExit):
+                        rc.check_ref_rules(audit=True)
+                for actor in (dict(actor_type="User", actor_id=30, bypass_mode="always"),
+                              dict(actor_type="RepositoryRole", actor_id=5, bypass_mode="always")):
+                    with patch.dict(rule, bypass_actors=[actor]), self.assertRaises(SystemExit):
+                        rc.check_ref_rules(audit=True)
+
+    def test_role_in_place_of_either_owner_is_refused(self):
+        routes = ref_rules()
+        with patch.dict(os.environ, ENV), patch.object(rc, "api", side_effect=routes.__getitem__):
+            for rid in (11, 12):
+                actor = routes[f"/rulesets/{rid}"]["bypass_actors"][0]
+                for wrong in [dict(actor_type="RepositoryRole"), dict(actor_id=30), dict(bypass_mode="exempt")]:
+                    with patch.dict(actor, wrong), self.assertRaises(SystemExit):
+                        rc.check_ref_rules(audit=True)
 
     def test_incomplete_or_wrong_ci_is_rejected(self):
         run = dict(head_sha=SHA, head_branch="main", event="push", id=4, status="completed",
@@ -171,16 +203,57 @@ class Policy(unittest.TestCase):
         self.assertEqual(rc.notes("## [0.2.0] - 2024-02-29\nNotes", "0.2.0"), "Notes")
 
     def test_no_token_in_build_commands(self):
-        with patch.dict(os.environ, ENV), patch("subprocess.run") as call:
+        with patch.dict(os.environ, ENV, OSS_PUBLISH_TOKEN="unused", GITHUB_TOKEN="unused",
+                        REGISTRY_AUTH_FILE="unused"), patch("subprocess.run") as call:
             rc.run("docker", "buildx", "build", ".")
             self.assertNotIn("GH_TOKEN", call.call_args.kwargs["env"])
             self.assertNotIn("OSS_PUBLISH_TOKEN", call.call_args.kwargs["env"])
             self.assertNotIn("AWS_SECRET_ACCESS_KEY", call.call_args.kwargs["env"])
             rc.run("gh", "api", "user")
+            self.assertEqual(call.call_args.kwargs["env"]["GH_TOKEN"], ENV["GH_TOKEN"])
             self.assertNotIn("OSS_PUBLISH_TOKEN", call.call_args.kwargs["env"])
             rc.run("skopeo", "login")
             self.assertNotIn("GH_TOKEN", call.call_args.kwargs["env"])
+            self.assertNotIn("GITHUB_TOKEN", call.call_args.kwargs["env"])
+            self.assertNotIn("REGISTRY_AUTH_FILE", call.call_args.kwargs["env"])
             self.assertNotIn("OSS_PUBLISH_TOKEN", call.call_args.kwargs["env"])
+
+    def test_registry_auth_is_scoped_to_each_copy_and_removed_on_failure(self):
+        for fail in (False, True):
+            with self.subTest(fail=fail), patch.dict(os.environ, ENV, OSS_PUBLISH_TOKEN="unused"), \
+                    patch("subprocess.run") as call:
+                auth_paths = []
+
+                def child(args, **kwargs):
+                    self.assertNotIn("GH_TOKEN", kwargs["env"])
+                    self.assertNotIn("OSS_PUBLISH_TOKEN", kwargs["env"])
+                    self.assertNotIn(ENV["GH_TOKEN"], args)
+                    if args[:2] == ("skopeo", "login"):
+                        self.assertEqual(args[args.index("--username")+1], ENV["GITHUB_ACTOR"])
+                        self.assertEqual(kwargs["input"], ENV["GH_TOKEN"].encode())
+                        self.assertIn("--password-stdin", args)
+                        auth = Path(args[args.index("--authfile")+1])
+                        self.assertFalse(auth.parent.stat().st_mode & 0o077)
+                        auth.write_text("fixture")
+                        auth_paths.append(auth)
+                    else:
+                        self.assertEqual(args[:2], ("skopeo", "copy"))
+                        self.assertEqual(Path(args[args.index("--dest-authfile")+1]), auth_paths[0])
+                        self.assertIn("--src-no-creds", args)
+                        self.assertIn("--preserve-digests", args)
+                        self.assertIn("--all", args)
+                        if fail:
+                            raise ConnectionError()
+                    return type("Result", (), {"stdout": b""})
+
+                call.side_effect = child
+                if fail:
+                    with self.assertRaises(ConnectionError):
+                        rc.copy_verified("docker://" + rc.IMAGE + "@" + DIGEST, "beta")
+                else:
+                    rc.copy_verified("oci-archive:fixture", "0.1.5-beta.1")
+                self.assertEqual(call.call_count, 2)
+                self.assertFalse(auth_paths[0].exists())
 
     def test_immutable_versions_and_stale_promotion(self):
         with patch.object(rc, "run", return_value=b"[[]]"):
@@ -190,6 +263,21 @@ class Policy(unittest.TestCase):
             self.assertIsNone(rc.release_state(rc.target(STABLE, SHA), {"0.3.0-beta.1"}))
             with self.assertRaises(SystemExit):
                 rc.release_state(rc.target(STABLE, SHA), {STABLE[1:]})
+
+
+def ref_rules():
+    listing = []
+    routes = {"/rulesets?per_page=100": listing}
+    for rid, target in [(11, "branch"), (12, "tag"), (13, "tag")]:
+        listing.append(dict(id=rid, target=target, enforcement="active"))
+        routes[f"/rulesets/{rid}"] = dict(
+            rules=[dict(type=k) for k in (("update", "deletion") if rid == 13 else ("creation", "update", "deletion"))],
+            conditions={"ref_name": dict(include=["refs/tags/v*", "refs/tags/cli-v*"] if rid == 13 else ["~ALL"],
+                                         exclude=["refs/heads/main"] if rid == 11 else [])},
+            bypass_actors=[] if rid == 13 else [
+                dict(actor_id=uid, actor_type="User", bypass_mode="always") for uid in (10, 20)],
+        )
+    return routes
 
 
 def main_rules():
@@ -214,13 +302,13 @@ class Governance(unittest.TestCase):
             return {"value": roster[name]}
         with patch.dict(os.environ, roster), patch.object(rc, "api", side_effect=read), \
                 patch.object(rc, "audit_merge_access") as access, \
-                patch.object(rc, "check_governance") as check, patch.object(rc, "check_tag_rules") as tags, \
+                patch.object(rc, "check_governance") as check, patch.object(rc, "check_ref_rules") as refs, \
                 patch.object(rc, "check_retirement") as retired, patch.object(rc, "run", side_effect=AssertionError):
             rc.audit_settings()
             retired.assert_called_once_with()
             access.assert_called_once_with()
             self.assertEqual([c.args for c in check.call_args_list], [("release",), ("release-cli",)])
-            self.assertEqual([c.args for c in tags.call_args_list], [("v*",), ("cli-v*",)])
+            refs.assert_called_once_with(audit=True)
             for key in roster:
                 with self.subTest(changed=key), patch.dict(roster, {key: "changed"}), \
                         self.assertRaisesRegex(SystemExit, key):
@@ -598,11 +686,10 @@ class OfflineRelease(unittest.TestCase):
                              for lang in ("actions","go","javascript-typescript")]}
         if route.startswith("/actions/runs/9/jobs"):
             return {"jobs": [dict(name="Sandbox isolation controls (Chromium, Firefox, WebKit)", status="completed", conclusion="success")]}
-        if route.startswith("/rulesets?"):
-            return [dict(target="tag", enforcement="active", id=12)]
-        if route == "/rulesets/12":
-            return dict(conditions={"ref_name": {"include": ["refs/tags/v*"], "exclude": []}},
-                        rules=[dict(type=name) for name in self.rules])
+        if route.startswith("/rulesets"):
+            data = ref_rules()
+            data["/rulesets/12"]["rules"] = [dict(type=name) for name in self.rules]
+            return data[route]
         if route == "/actions/runs/202/approvals":
             return [dict(user=dict(id=self.reviewer), state=self.review_state,
                          environments=[dict(name=self.review_target)])]
@@ -874,8 +961,9 @@ class OfflineRelease(unittest.TestCase):
             self.assertIsNone(self.draft)
             self.assertEqual(self.tags, {"latest": OLD, "0.1.0": OLD})
 
-    def test_missing_environment_secret_cannot_fall_back_to_github_token(self):
-        with patch.dict(os.environ, OSS_PUBLISH_TOKEN=""), self.assertRaises(SystemExit):
+    def test_missing_workflow_token_cannot_fall_back_to_legacy_secret(self):
+        with patch.dict(os.environ, GH_TOKEN="", OSS_PUBLISH_TOKEN="unused",
+                        OSS_PUBLISH_USER="unused"), self.assertRaises(SystemExit):
             self.dispatch()
         self.assertIsNone(self.draft)
         self.assertEqual(self.tags["latest"], OLD)

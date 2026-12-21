@@ -40,10 +40,10 @@ def require(ok, message):
 
 
 def run(*args, cwd=ROOT, stdin=None, output=subprocess.PIPE):
-    # Never pass the protected registry credential in a child's environment.
+    # Only gh receives GH_TOKEN in its environment. Skopeo login reads stdin.
     env = os.environ.copy()
     for key in ("OSS_PUBLISH_TOKEN", "OSS_PUBLISH_USER", "GITHUB_TOKEN",
-                "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
+                "REGISTRY_AUTH_FILE", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
         env.pop(key, None)
     if args[0] == "gh":
         env["GH_REPO"] = REPO
@@ -188,8 +188,7 @@ def approved(run_id, environment, actor):
 
 def check_approval(t):
     env = os.environ
-    require(env.get("OSS_PUBLISH_USER") and env.get("OSS_PUBLISH_TOKEN"),
-            "The release environment needs a dedicated registry credential")
+    require(env.get("GH_TOKEN") and env.get("GITHUB_ACTOR"), "Missing Actions job token or actor")
     approved(env["GITHUB_RUN_ID"], "release", env["GITHUB_ACTOR_ID"])
 
 
@@ -205,17 +204,40 @@ def check_retirement():
     require(LEGACY_IDS <= retired, "Cannot verify all previous publishers are disabled")
 
 
-def check_tag_rules(pattern="v*"):
-    # Restrict creation separately so the creator has no update/delete bypass.
-    rules = set()
-    for r in api("/rulesets?per_page=100"):
-        if r["target"] != "tag" or r["enforcement"] != "active":
+def check_ref_rules(*, audit=False):
+    # GHCR grants write to the repository. Protect all refs on which a
+    # workflow could be introduced, not just refs used for release tags.
+    listing = api("/rulesets?per_page=100")
+    require(len(listing) < 100, "Incomplete repository ruleset inventory")
+    covered = set()
+    for r in listing:
+        if (r["target"] not in ("branch", "tag") or r["enforcement"] != "active"
+                or r.get("source_type", "Repository") != "Repository"):
             continue
         detail = api("/rulesets/" + str(r["id"]))
         refs = detail["conditions"]["ref_name"]
-        if not refs["exclude"] and any(p in refs["include"] for p in ("refs/tags/" + pattern, "~ALL")):
-            rules.update(rule["type"] for rule in detail["rules"])
-    require({"creation", "update", "deletion"} <= rules, "Protect tag creation, movement and deletion")
+        rules = {rule["type"] for rule in detail["rules"]}
+        actors = detail.get("bypass_actors")
+        excluded = ["refs/heads/main"] if r["target"] == "branch" else []
+        if (refs["include"] == ["~ALL"] and refs["exclude"] == excluded
+                and {"creation", "update", "deletion"} <= rules):
+            # A workflow token may get a redacted view. Require full visibility
+            # from the operator audit; never grant administration to the runner.
+            if audit or "bypass_actors" in detail:
+                require(isinstance(actors, list) and len(actors) == 2 and
+                        all(a.get("actor_type") == "User" and a.get("bypass_mode") == "always"
+                            and type(a.get("actor_id")) is int for a in actors) and
+                        {str(a["actor_id"]) for a in actors} == owners(os.environ),
+                        "Limit ref changes to the two named owners")
+            covered.add(r["target"])
+        elif (r["target"] == "tag" and not refs["exclude"]
+              and {"refs/tags/v*", "refs/tags/cli-v*"} <= set(refs["include"])
+              and {"update", "deletion"} <= rules):
+            if audit or "bypass_actors" in detail:
+                require(actors == [], "Cannot confirm immutable application and CLI tags")
+            covered.add("immutable")
+    require(covered == {"branch", "tag", "immutable"},
+            "Protect all non-main branches, all tags and immutable release tags before publishing")
 
 
 def check_signer(ref, obj):
@@ -307,7 +329,7 @@ def main_tip(environment="release"):
     tip = main["commit"]["sha"]
     require(tip == os.environ["GITHUB_SHA"] == run("git", "rev-parse", "HEAD").decode().strip(),
             "Main moved. Dispatch again from current main")
-    check_tag_rules("cli-v*" if environment == "release-cli" else "v*")
+    check_ref_rules()
     return tip
 
 
@@ -577,7 +599,14 @@ def save_draft(t, release, directory, pending, body):
 
 
 def copy_verified(source, tag):
-    run("skopeo", "copy", "--all", "--preserve-digests", source, "docker://" + IMAGE + ":" + tag)
+    # Keep login state outside both the build context and the artifact.
+    # Anonymous reads must stay anonymous even after a successful write.
+    with tempfile.TemporaryDirectory() as folder:
+        auth = Path(folder) / "auth.json"
+        run("skopeo", "login", "--authfile", str(auth), "--username", os.environ["GITHUB_ACTOR"],
+            "--password-stdin", "ghcr.io", stdin=os.environ["GH_TOKEN"].encode())
+        run("skopeo", "copy", "--all", "--preserve-digests", "--src-no-creds",
+            "--dest-authfile", str(auth), source, "docker://" + IMAGE + ":" + tag)
 
 
 def check_runtime(ref, arch):
@@ -749,13 +778,6 @@ def repair_target(request):
     return Target(sha, t.version, t.alias, key, evidence), record, asset_digests(record)
 
 
-def registry_login(tmp):
-    os.environ["REGISTRY_AUTH_FILE"] = str(tmp / "auth.json")
-    clean_docker_config(tmp / "docker")
-    run("skopeo", "login", "--username", os.environ["OSS_PUBLISH_USER"], "--password-stdin",
-        "ghcr.io", stdin=os.environ["OSS_PUBLISH_TOKEN"].encode())
-
-
 def repair_alias(request, tmp, stage):
     t, record, assets = repair_target(request)
     digest = os.environ["RESUME_DIGEST"]
@@ -773,7 +795,7 @@ def repair_alias(request, tmp, stage):
             and t.sha == os.environ["APPROVED_REVISION"] and t.version == os.environ["APPROVED_VERSION"],
             "Repair approval changed")
     require(verify_published_archive(t, record, tmp) == digest, "Repair archive mismatch")
-    registry_login(tmp)
+    clean_docker_config(tmp / "docker")
     check_platforms(digest)
     current, live, inventory = repair_target(request)
     require(t == current and live["id"] == record["id"] and assets == inventory, "Release changed")
@@ -806,7 +828,7 @@ def release(request, tmp):
             (fresh and r and fresh["id"] == r["id"] and
              asset_digests(fresh) == asset_digests(r)), "Release changed during build")
     r = save_draft(t, fresh, tmp, pending, body)
-    registry_login(tmp)
+    clean_docker_config(tmp / "docker")
     require(resolve(request) == t, "Source changed before registry write")
     publish_image(t, archive, digest)
     require(resolve(request) == t, "Source changed before promotion")
@@ -843,9 +865,9 @@ def audit_settings():
                 f"Missing or changed release setting: {key}")
     check_retirement()
     audit_merge_access()
-    for environment, pattern in (("release", "v*"), ("release-cli", "cli-v*")):
+    check_ref_rules(audit=True)
+    for environment in ("release", "release-cli"):
         check_governance(environment)
-        check_tag_rules(pattern)
 
 
 if __name__ == "__main__":
