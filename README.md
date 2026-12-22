@@ -1,13 +1,13 @@
 <h1>
   <picture>
-    <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset=".github/assets/lookout-compact-dark.png">
-    <source media="(max-width: 600px)" srcset=".github/assets/lookout-compact-light.png">
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/lookout-dark.png">
-    <img src=".github/assets/lookout-light.png" alt="NuDocs Hub by Nutrient. Give your AI artifacts a home." width="100%">
+    <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset=".github/assets/header-compact-dark.png">
+    <source media="(max-width: 600px)" srcset=".github/assets/header-compact-light.png">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/header-dark.png">
+    <img src=".github/assets/header-light.png" alt="NuDocs Hub by Nutrient. Give your AI artifacts a home." width="100%">
   </picture>
 </h1>
 
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-006457.svg)](LICENSE) [![CI](https://github.com/nutrient-io/nudocs-hub/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nutrient-io/nudocs-hub/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/nutrient-io/nudocs-hub?color=006457)](https://github.com/nutrient-io/nudocs-hub/releases/latest)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-062f30.svg)](LICENSE) [![CI](https://github.com/nutrient-io/nudocs-hub/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nutrient-io/nudocs-hub/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/nutrient-io/nudocs-hub?color=062f30)](https://github.com/nutrient-io/nudocs-hub/releases/latest)
 
 **NuDocs Hub** by [Nutrient](https://www.nutrient.io/) is an open-source, self-hosted workspace for reviewing interactive HTML with your team and your AI agents.
 
