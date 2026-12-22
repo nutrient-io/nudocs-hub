@@ -10,6 +10,17 @@ and NuDocs Hub follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ## [Unreleased]
 
+## [0.1.5-beta.1] - 2026-12-21 - HTML parser security update
+
+### Security
+
+- Updated the sandbox's HTML parser from parse5 7.3.0 to 8.1.1 to address [GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84). A malformed document could cause the parser to stop responding.
+
+### Upgrade
+
+- Back up the database and document storage together. This patch adds no database migrations. For beta testing, use the published beta image digest with [isolated storage](https://github.com/nutrient-io/nudocs-hub/blob/main/docs/RELEASE-CHANNELS.md#beta-before-stable).
+- CLI 0.1.1 still starts Hub 0.1.4. Updating the CLI or restarting a CLI-managed stack does not install this application patch.
+
 ### Documentation
 
 - The README now illustrates how a teammate and two agents review a draft at one link. It links to a live demo and shows still images in place of animations when readers prefer reduced motion.
