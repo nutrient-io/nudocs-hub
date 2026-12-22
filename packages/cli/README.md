@@ -4,9 +4,7 @@ Use `nudocs-hub` or its short alias `nhub` to talk to your Hub over HTTP.
 
 ## Install
 
-The CLI and application have separate releases. Use the [current published instructions](../../README.md#install-the-cli) until `cli-v0.1.1` appears in [GitHub Releases](https://github.com/nutrient-io/nudocs-hub/releases). To try the new commands before then, [build from source](#build-and-test).
-
-After CLI 0.1.1 ships, use this pinned macOS or Linux installer. See the [CLI release notes](CHANGELOG.md).
+The CLI and application have separate releases. On macOS or Linux, use this installer to install or upgrade to [CLI 0.1.1](https://github.com/nutrient-io/nudocs-hub/releases/tag/cli-v0.1.1). See the [CLI release notes](CHANGELOG.md).
 
 ```sh
 curl -q --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v0.1.1/packages/cli/install.sh | NUDOCS_HUB_VERSION=0.1.1 sh
@@ -24,7 +22,7 @@ Compare the downloaded binary's SHA-256 digest with its entry in `SHA256SUMS`. O
 
 ## Try an agent workflow on your computer
 
-The new `doctor`, `up` and `stop` commands require CLI 0.1.1. Local startup was verified on macOS ARM64. Local Docker management on Linux, Intel Mac and Windows is experimental. To start without these commands use the [Compose quick start](../../README.md#quick-start). A browser-downloaded binary on macOS may be blocked by Gatekeeper. These builds are not notarized. Follow your organization's software installation policy.
+The `doctor`, `up` and `stop` commands require CLI 0.1.1 or later. Local startup was verified on macOS ARM64. Local Docker management on Linux, Intel Mac and Windows is experimental. To start without these commands, expand **Start with Docker Compose instead** in the [quick start](../../README.md#start-hub-locally). A browser-downloaded binary on macOS may be blocked by Gatekeeper. These builds are not notarized. Follow your organization's software installation policy.
 
 Start [Docker with Compose v2 or later](https://docs.docker.com/compose/install/). Use a local Docker engine with Linux containers. If building from source first, follow [Build and test](#build-and-test) and add the directory containing your compiled CLI to PATH.
 
@@ -110,10 +108,10 @@ bash packages/cli/build-release.sh 0.1.1
 
 ### Maintainer release procedure
 
-Publish CLI 0.1.1 through the [protected CLI workflow](../../.github/workflows/cli-publish.yml) only. Complete the [release cutover](../../docs/RELEASE-CHANNELS.md) first. Before creating any tag, a release owner must verify the old CLI and application publishers are disabled, the `release-cli` environment is protected and the reviewed main tip has passed the required checks. Stop if the workflow is missing, a legacy publisher is active or the source has changed.
+Publish CLI releases through the [protected CLI workflow](../../.github/workflows/cli-publish.yml) only. Follow the [release channel guide](../../docs/RELEASE-CHANNELS.md). Before creating any tag, a release owner must verify the old CLI and application publishers are disabled, the `release-cli` environment is protected and the reviewed main tip has passed the required checks. Stop if the workflow is missing, a legacy publisher is active or the source has changed.
 
 1. Merge the CLI changes through review after the channel migration. Complete the CLI release before starting the application beta observation period.
-2. A release owner verifies the signed `cli-v0.1.1` tag on the exact reviewed main tip and dispatches the CLI workflow from main. Either owner, including the dispatcher, verifies the source revision, signing fingerprint and asset inventory before approving.
+2. A release owner verifies the signed `cli-vX.Y.Z` tag on the exact reviewed main tip and dispatches the CLI workflow from main. Either owner, including the dispatcher, verifies the source revision, signing fingerprint and asset inventory before approving.
 3. The workflow publishes the verified files to GitHub Releases. An optional self-update bucket is a separate, protected distribution step. Leave it disabled unless provisioned and approved.
 4. Verify the public download and checksum on a clean machine before advancing any installer defaults. Then update the [root quickstart](../../README.md#install-the-cli) and [MCP registry guide](../../packaging/mcp-registry/README.md) in a separate documentation PR. If verification fails, stop and follow the recovery procedure. Never fall back to the legacy tag publisher.
 

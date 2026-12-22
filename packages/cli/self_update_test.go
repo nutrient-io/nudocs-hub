@@ -1784,27 +1784,18 @@ func TestInstallScriptDocumentedPinnedPipelineWithoutJSONParser(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX shell pipeline test")
 	}
-	// Keep checking the public quickstart while the candidate is unpublished.
-	readmeRaw, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	pipeline := "https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v" + version + "/packages/cli/install.sh | NUDOCS_HUB_VERSION=" + version + " sh"
-	if !strings.Contains(string(readmeRaw), pipeline) {
-		t.Fatalf("README.md must pin the installer and CLI with %q", pipeline)
-	}
-	if strings.Contains(string(readmeRaw), "NUDOCS_HUB_VERSION="+version+" curl") {
-		t.Fatalf("README.md must not put NUDOCS_HUB_VERSION before curl in a pipe")
-	}
-
-	// The CLI has its own release tag. Test the next installer independently
-	// of the currently published version, including the exact download URLs.
-	const candidate = "0.1.1"
-	const scriptURL = "https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v" + candidate + "/packages/cli/install.sh"
-	const command = "curl -q --proto '=https' --proto-redir '=https' -fsSL " + scriptURL + " | NUDOCS_HUB_VERSION=" + candidate + " sh"
-	cliReadme, err := os.ReadFile("README.md")
-	if err != nil || !strings.Contains(string(cliReadme), command) {
-		t.Fatalf("CLI README.md must pin both the installer and the binary: %s", command)
+	// Public install instructions follow the released CLI, independently of the app.
+	const published = "0.1.1"
+	const scriptURL = "https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v" + published + "/packages/cli/install.sh"
+	const command = "curl -q --proto '=https' --proto-redir '=https' -fsSL " + scriptURL + " | NUDOCS_HUB_VERSION=" + published + " sh"
+	for _, path := range []string{"../../README.md", "README.md", "../../packaging/mcp-registry/README.md"} {
+		doc, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(doc), command) || strings.Contains(string(doc), "NUDOCS_HUB_VERSION="+published+" curl") {
+			t.Fatalf("%s must pin both the installer and the binary: %s", path, command)
+		}
 	}
 
 	tmp := t.TempDir()
@@ -1827,7 +1818,7 @@ func TestInstallScriptDocumentedPinnedPipelineWithoutJSONParser(t *testing.T) {
 	osName := runtime.GOOS
 	archName := runtime.GOARCH
 	assetName := fmt.Sprintf("nudocs-hub-%s-%s", osName, archName)
-	fakeBin := []byte("#!/bin/sh\necho fake-nudocs-hub-" + candidate + "\n")
+	fakeBin := []byte("#!/bin/sh\necho fake-nudocs-hub-" + published + "\n")
 	sumHex := fmt.Sprintf("%x", sha256.Sum256(fakeBin))
 	installScriptPath, err := filepath.Abs("install.sh")
 	if err != nil {
@@ -1886,7 +1877,7 @@ case "$url" in
     exit 1
     ;;
 esac
-`, scriptURL, installScriptPath, candidate, sumsFile, candidate, assetName, assetFile)
+`, scriptURL, installScriptPath, published, sumsFile, published, assetName, assetFile)
 	if err := os.WriteFile(filepath.Join(binDir, "curl"), []byte(curlStub), 0o755); err != nil {
 		t.Fatal(err)
 	}
