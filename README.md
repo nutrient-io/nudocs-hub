@@ -17,7 +17,7 @@ Publish a draft and invite a teammate to pin a comment in the browser. Ask anoth
 
 <a href="https://hub.nudocs.ai/#review">
   <picture>
-    <source media="(prefers-reduced-motion: reduce), (max-width: 600px)" srcset=".github/assets/review-line-still.png">
+    <source media="(prefers-reduced-motion: reduce), (max-width: 1024px)" srcset=".github/assets/review-line-still.png">
     <img src=".github/assets/review-line.gif" alt="The Review Line. Leo asks for a Pricing link in a draft by Claude Code. Codex updates the menu at the same URL. Leo resolves his comment. Open the live demo." width="100%">
   </picture>
 </a>
@@ -140,9 +140,27 @@ When finished, run `nhub stop` for a CLI-managed stack or `docker compose -f doc
 - **MCP** — Connect a client that supports Streamable HTTP and Hub’s OAuth flow to `https://hub.yourdomain.com/mcp`. See [client setup](docs/SELF-HOSTING.md#5-connect-agents-and-the-cli) and the [agent skill](skills/artifact-hub/SKILL.md).
 - **Browser** — Browse the library, review versions and create revocable guest links. Hub serves HTML artifacts from a separate site in a sandboxed frame. See [architecture](docs/ARCHITECTURE.md) for the isolation model and page permissions.
 
-| Library and review inbox | Built-in browser PDF preview | Word sample page on hub.nudocs.ai |
-|---|---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/library-dark.png" /><img src=".github/assets/library-light.png" alt="NuDocs Hub Library showing Word, PDF, and HTML artifacts with review status" /></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/pdf-viewer-dark.png" /><img src=".github/assets/pdf-viewer-light.png" alt="NuDocs Hub displaying the fictional operations report in the browser PDF viewer" /></picture> | ![Sample page on hub.nudocs.ai showing the fictional Word proposal as a read-only PDF preview](.github/assets/guest-docx-preview.png) |
+**Library and review inbox** — See what needs your review and which artifacts have been approved.
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/library-dark.png">
+    <img src=".github/assets/library-light.png" alt="The library lists an approved HTML launch model, a Word proposal and a PDF report. One item needs review." width="100%">
+  </picture>
+</p>
+
+**Built-in PDF viewer** — Read the quarterly operations report in the browser.
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/pdf-viewer-dark.png">
+    <img src=".github/assets/pdf-viewer-light.png" alt="The PDF viewer shows three page thumbnails and a chart of on-time starts rising from 92% in January to 96% in March." width="100%">
+  </picture>
+</p>
+
+**Word preview** — Open the [sample proposal](https://hub.nudocs.ai/docx/) as a read-only PDF.
+
+![Read-only PDF preview of the Word proposal on hub.nudocs.ai](.github/assets/guest-docx-preview.png)
 
 ### Troubleshoot an artifact link
 
