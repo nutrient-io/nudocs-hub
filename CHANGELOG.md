@@ -10,6 +10,10 @@ and NuDocs Hub follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ## [Unreleased]
 
+### Documentation
+
+- The README now illustrates how a teammate and two agents review a draft at one link. It links to a live demo and shows still images in place of animations when readers prefer reduced motion.
+
 ## [0.1.4] - 2026-12-21 - Sample reviews, mobile links and more reliable HTML previews
 
 An empty library now offers six reports with fictional data. Choose a campaign recap, project update, purchase request, invoice reconciliation, sales forecast or onboarding checklist. Hub creates a private copy that you can comment on and revise.
