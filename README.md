@@ -1,9 +1,9 @@
 <h1>
   <picture>
-    <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/nutrient-io/nudocs-hub/516fa50dd3733e7932ac60e9433a160b44341e56/.github/assets/header-compact-dark.png">
-    <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/nutrient-io/nudocs-hub/516fa50dd3733e7932ac60e9433a160b44341e56/.github/assets/header-compact-light.png">
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/nutrient-io/nudocs-hub/516fa50dd3733e7932ac60e9433a160b44341e56/.github/assets/header-dark.png">
-    <img src="https://raw.githubusercontent.com/nutrient-io/nudocs-hub/516fa50dd3733e7932ac60e9433a160b44341e56/.github/assets/header-light.png" alt="NuDocs Hub by Nutrient. Give your AI artifacts a home." width="100%">
+    <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset=".github/assets/header-compact-dark.png">
+    <source media="(max-width: 600px)" srcset=".github/assets/header-compact-light.png">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/header-dark.png">
+    <img src=".github/assets/header-light.png" alt="NuDocs Hub by Nutrient. Give your AI artifacts a home." width="100%">
   </picture>
 </h1>
 
@@ -17,8 +17,8 @@ Publish a draft and invite a teammate to pin a comment in the browser. Ask anoth
 
 <a href="https://hub.nudocs.ai/#review">
   <picture>
-    <source media="(prefers-reduced-motion: reduce), (max-width: 1024px)" srcset="https://raw.githubusercontent.com/nutrient-io/nudocs-hub/516fa50dd3733e7932ac60e9433a160b44341e56/.github/assets/review-line-still.png">
-    <img src="https://raw.githubusercontent.com/nutrient-io/nudocs-hub/516fa50dd3733e7932ac60e9433a160b44341e56/.github/assets/review-line.gif" alt="The Review Line. Leo asks for a Pricing link in a draft by Claude Code. Codex updates the menu at the same URL. Leo resolves his comment. Open the live demo." width="100%">
+    <source media="(prefers-reduced-motion: reduce), (max-width: 1024px)" srcset=".github/assets/review-line-still.png">
+    <img src=".github/assets/review-line.gif" alt="The Review Line. Leo asks for a Pricing link in a draft by Claude Code. Codex updates the menu at the same URL. Leo resolves his comment. Open the live demo." width="100%">
   </picture>
 </a>
 
@@ -28,7 +28,21 @@ The Word demo shows a PDF preview generated with [Nutrient Document Web Services
 
 ## Quick start
 
-With Docker running and Compose v2 installed, use **[CLI 0.1.1](https://github.com/nutrient-io/nudocs-hub/releases/tag/cli-v0.1.1)** to start Hub 0.1.4 on your computer. Already have a Hub? [Install the CLI](#install-the-cli) and [sign in](#sign-in) to yours.
+Use [Docker Compose](#start-hub-locally) for Hub **0.1.5** with the HTML parser fix. If you already run a team Hub, follow the [upgrade guide](docs/SELF-HOSTING.md#upgrading-from-an-earlier-01-release) to keep your data and configuration.
+
+### Start Hub locally
+
+With Docker running and Compose v2 installed, start in an empty directory. This command selects the 0.1.5 image even if your shell has a different default.
+
+> **Already tried Hub with Compose?** By default, Compose reuses the `nudocs-hub-local` project and its data volumes even in a new directory. Hub runs migrations on startup. Back up both volumes before upgrading. For a separate trial, first run `export COMPOSE_PROJECT_NAME=nudocs-trial LOCAL_HUB_PORT=8181` with an unused project name and port. Keep the same shell for shutdown.
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.5/docker-compose.local.yml &&
+DWS_API_KEY='' DWS_RENDITIONS=0 NUDOCS_HUB_IMAGE=ghcr.io/nutrient-io/nudocs-hub-oss:0.1.5 \
+  docker compose -f docker-compose.local.yml up -d --wait
+```
+
+Open [hub.localhost:8080](http://hub.localhost:8080) (or your chosen port) and [sign in](#sign-in). To stop Hub and keep its data, run `docker compose -f docker-compose.local.yml down` in the same directory.
 
 ### Install the CLI
 
@@ -40,28 +54,21 @@ export PATH="$HOME/.local/bin:$PATH"
 nhub --version
 ```
 
-### Start Hub locally
+Use the CLI to work with the Hub you just started or [sign in](#sign-in) to an existing Hub. You can skip this step for browser-only reviews.
+
+<details>
+<summary>Already using nhub up? CLI 0.1.1 starts Hub 0.1.4</summary>
+
+The [published CLI](https://github.com/nutrient-io/nudocs-hub/releases/tag/cli-v0.1.1) manages a separate local installation. Starting the Compose example above creates a different library. It does not upgrade a CLI-managed project. Both setups default to port 8080, so run only one at a time on that port.
 
 ```sh
 nhub doctor
 nhub up
 ```
 
-`doctor` checks Docker and the local port. `up` starts Hub and PostgreSQL, then prints the URL. [Sign in](#sign-in) to start a review. Use `nhub stop` to stop both services and keep your data, then `nhub up` to resume.
+`doctor` checks Docker and the local port. `up` starts Hub and PostgreSQL, then prints the URL. Use `nhub stop` to stop both services and keep your data, then `nhub up` to resume.
 
 If port 8080 is in use, try `nhub up --port 8181` and use that port when signing in. Local Docker management was tested on Apple silicon and is experimental on Intel Macs, Linux and Windows. See [local troubleshooting](packages/cli/README.md#local-troubleshooting-and-upgrades) for Docker network errors.
-
-<details>
-<summary>Start with Docker Compose instead</summary>
-
-Choose one startup method. The CLI and manual Compose stacks use separate data volumes and both default to port 8080. For manual setup, start in an empty directory and clear any `NUDOCS_HUB_IMAGE` override in your shell or local `.env`.
-
-```sh
-curl -fsSLO https://raw.githubusercontent.com/nutrient-io/nudocs-hub/v0.1.4/docker-compose.local.yml &&
-DWS_API_KEY='' DWS_RENDITIONS=0 docker compose -f docker-compose.local.yml up -d --wait
-```
-
-To stop this stack and keep its named volumes, run `docker compose -f docker-compose.local.yml down`.
 
 </details>
 
@@ -69,16 +76,16 @@ To stop this stack and keep its named volumes, run `docker compose -f docker-com
 
 Both local setups keep cloud conversions off and bind Hub to loopback. Use sample data and keep the development server private. Anyone who can reach it can sign in with an `@example.com` address.
 
-Open [hub.localhost:8080](http://hub.localhost:8080) or the URL printed by `nhub up` in two separate browser profiles. Sign in as `author@example.com` in your default profile and `reviewer@example.com` in the other. Use a browser that resolves both `hub.localhost` and `*.hubcontent.localhost` to loopback.
+Open the same Hub in two separate browser profiles. For Compose, use [port 8080](http://hub.localhost:8080) by default or [port 8181](http://hub.localhost:8181) for the separate trial above. For a CLI-managed project, use the URL printed by `nhub up`. Sign in as `author@example.com` in your default profile and `reviewer@example.com` in the other. Use a browser that resolves both `hub.localhost` and `*.hubcontent.localhost` to loopback.
 
 To try a review immediately, choose **Marketing campaign** in an empty library. Pin a question to the 18% conversion rate. Your copy stays restricted until you share it.
 
 For a team deployment, follow the [self-hosting guide](docs/SELF-HOSTING.md). It covers the two domains, wildcard TLS, OIDC or GitHub sign-in, backups and upgrades.
 
-**Check the destination before publishing.** Starting Hub leaves your saved CLI login unchanged. Signing in replaces it. In a shell without `HUB_TOKEN` or `HUB_URL` set, sign in as the author and verify the account. Use the printed port if you changed it. For a team Hub, substitute your HTTPS origin and the reviewer's real email in the walkthrough.
+**Check the destination before publishing.** Starting Hub leaves your saved CLI login unchanged. Signing in replaces it. Run the following in the same shell you used for Compose, with `HUB_TOKEN` and `HUB_URL` unset. Sign in as the author and verify the account and Hub address. For a CLI-managed project, use the URL printed by `nhub up` instead. For a team Hub, substitute your HTTPS origin and the reviewer's real email in the walkthrough.
 
 ```sh
-nhub login --url http://hub.localhost:8080
+nhub login --url "http://hub.localhost:${LOCAL_HUB_PORT:-8080}"
 nhub whoami
 ```
 
@@ -172,9 +179,9 @@ Each new page starts a new clock. A second render request within the same page c
 
 ## Images and optional document processing
 
-**NuDocs Hub 0.1.4 ships one image**, `ghcr.io/nutrient-io/nudocs-hub-oss:0.1.4`, for Linux AMD64 and ARM64. It includes interactive HTML review, read-only browser PDF preview and downloads of original Office files. It works without a Nutrient account.
+**NuDocs Hub 0.1.5 ships one image**, `ghcr.io/nutrient-io/nudocs-hub-oss:0.1.5`, for Linux AMD64 and ARM64. It includes interactive HTML review, read-only browser PDF preview and downloads of original Office files. It works without a Nutrient account.
 
-The `latest` tag tracks the current stable release. For a reproducible deployment, [verify the multi-platform index](CONTRIBUTING.md#container-release-verification) from the [0.1.4 release archive](https://github.com/nutrient-io/nudocs-hub/releases/tag/v0.1.4). Set `NUDOCS_HUB_IMAGE` to `ghcr.io/nutrient-io/nudocs-hub-oss@` followed by the full `sha256:` value on the verifier’s `digest=` line. The lines labeled `Verified linux/amd64` and `Verified linux/arm64` identify individual architectures.
+The `latest` tag tracks the current stable release. For a reproducible deployment, [verify the multi-platform index](CONTRIBUTING.md#container-release-verification) from the [0.1.5 release archive](https://github.com/nutrient-io/nudocs-hub/releases/tag/v0.1.5). Set `NUDOCS_HUB_IMAGE` to `ghcr.io/nutrient-io/nudocs-hub-oss@` followed by the full `sha256:` value on the verifier’s `digest=` line. The lines labeled `Verified linux/amd64` and `Verified linux/arm64` identify individual architectures.
 
 For server-side conversions, add a Nutrient Cloud API key with access to the DWS build endpoint. **Review [what leaves your Hub](docs/NUTRIENT-DWS.md) before adding a key.** In the self-hosted stack, a key enables conversions of eligible `working` items by default, including HTML for cover images. Set `DWS_RENDITIONS=0` to disable them. The local demo requires explicit opt-in with `DWS_RENDITIONS=1`. Hub excludes `customer` items from DWS.
 

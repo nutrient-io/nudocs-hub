@@ -2,8 +2,8 @@
   "$schema": "./roadmap.schema.json",
   "title": "NuDocs Hub — Public Open-Source Roadmap",
   "subtitle": "The v0.1.0 baseline and upcoming community milestones.",
-  "release": "v0.1.4 · Open-source core",
-  "updatedAt": "2026-12-21",
+  "release": "v0.1.5 · Open-source core",
+  "updatedAt": "2026-12-24",
   "repoSource": "docs/roadmap.json",
   "renderedArtifact": "docs/ROADMAP-GRAPH.html",
   "liveArtifact": {
@@ -99,15 +99,15 @@
       "phase": "v01",
       "status": "planned",
       "code": "v0.1.x",
-      "title": "nhub up and self-hosting guides",
-      "sub": "Local setup · Proxy and sign-in guides",
+      "title": "Agent setup and self-hosting guides",
+      "sub": "Agent packaging · Proxy and sign-in guides",
       "owner": "Community + Core",
       "pr": "Planned",
       "migrations": "0",
       "packages": ["web", "cli", "docs"],
-      "summary": "Add a single-command local bootstrap (nhub up) + agent skill packaging, and publish community reverse-proxy and IdP recipes (Traefik, Nginx, Authentik, PocketID).",
+      "summary": "CLI 0.1.1 introduced nhub up. The remaining work is agent setup and tested reverse-proxy and sign-in guides.",
       "deliverables": [
-        "Single-command local setup (nhub up) and npx skills / Claude Code plugin packaging",
+        "Agent skill and Claude Code plugin packaging",
         "Community-tested Traefik, Nginx, Authentik, and Entra ID self-hosting guides"
       ],
       "invariant": "Zero breaking schema changes; 100% backwards-compatible upgrade from v0.1.0."
