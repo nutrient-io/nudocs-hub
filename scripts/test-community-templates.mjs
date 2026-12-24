@@ -103,6 +103,19 @@ test("reject private fields and invalid listing metadata", (t) => {
   }
 });
 
+test("accept ordinary prose and variables alongside a same-page link", (t) => {
+  const f = fixture(t);
+  const source = readFileSync(new URL("template.html", example), "utf8")
+    .replace("<main>", '<main><p>Choose a location. Location (city)</p><a href="#guests">Skip to guests</a>')
+    .replace("<script>", "<script>let once = false;");
+  assert(source.includes("Choose a location."));
+  f.write("template.html", source);
+  f.json("manifest.json", (m) => {
+    m.preview.sha256 = m.payload.sha256 = createHash("sha256").update(source).digest("hex");
+  });
+  f.check();
+});
+
 test("check both digests and flag unsupported references without running the file", (t) => {
   const f = fixture(t);
   const source = readFileSync(new URL("template.html", example), "utf8");
@@ -126,6 +139,7 @@ test("check both digests and flag unsupported references without running the fil
     "localStorage",
     "parent.document",
     "fetch(",
+    '<button onclick="update()">Refresh</button>',
   ]) {
     f.write("template.html", source + extra);
     f.json("manifest.json", (m) => {
@@ -135,6 +149,6 @@ test("check both digests and flag unsupported references without running the fil
       m.preview.sha256 = digest;
       m.payload.sha256 = digest;
     });
-    assert.throws(f.check, /dependency|script/);
+    assert.throws(f.check, /dependency|script|event handler/);
   }
 });

@@ -1,6 +1,8 @@
 LICENSE text eol=lf
 NOTICE text eol=lf
 examples/community/*/template.html text eol=lf
+examples/community/*/*.json text eol=lf
+examples/community/*/preview.png binary
 # drizzle-kit writes a full copy of the schema for every migration (about 5,500 lines each).
 # Marked generated so GitHub collapses them in pull request diffs and leaves them out of the
 # language statistics. The migrations' SQL and meta/_journal.json stay reviewable as usual.

@@ -30,6 +30,8 @@ Use only data and assets you can publish. Check source, comments, screenshots, f
 
 Copy the field names from the example and edit the values. Use plain, single-line text.
 
+Use LF line endings for HTML and JSON. The review covers all four files byte for byte. Put event listeners in the single inline script using `addEventListener`. Inline handler attributes such as `onclick` are unsupported. Same-page links such as `href="#results"` are fine.
+
 - Keep `schemaVersion` at `1`. Set `slug` to your directory name. Pick a stable `creatorId` using the same naming rules. Set `templateId` to `creatorId/slug`, such as `workshop-lab/my-workshop`. The sample’s identity belongs to a fictional studio.
 - Start `version` at `1.0.0`. Describe what the reader decides in `goal`. Write a fictional `exampleBrief` and explain what to change and verify in `customization`. Keep `title` within 100 characters.
 - Keep `capabilities` empty and `supportedAgents` as `["local-cli"]`. The example must work offline without Hub permissions. Use system fonts and inline artwork. Omit external files, network calls, forms, storage, tracking, bridge calls and instructions to access private data or run commands.
