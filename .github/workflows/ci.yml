@@ -57,6 +57,10 @@ jobs:
       - name: pnpm (the version in package.json's packageManager)
         run: corepack enable
       - run: node scripts/check-oss-hygiene.mjs
+      - name: Validate community template files without running their HTML
+        run: |
+          node scripts/check-community-templates.mjs
+          node --test scripts/test-community-templates.mjs
       - id: install
         run: pnpm install --frozen-lockfile
       - run: pnpm audit --prod

@@ -1,0 +1,8 @@
+{
+  "displayName": "Example Studio",
+  "bio": "A fictional studio for this contribution example.",
+  "portfolio": "",
+  "releaseNotes": "First release with adjustable attendance and a reset button.",
+  "question": "How many guests can we invite without exceeding the budget?",
+  "tryIt": "Move the slider to 40 guests, then reduce attendance until the total fits."
+}
