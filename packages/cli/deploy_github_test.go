@@ -113,6 +113,14 @@ func TestFlyGitHubHandoff(t *testing.T) {
 				t.Fatal("local browser request failed")
 			}
 			defer res.Body.Close()
+			if status == http.StatusOK {
+				cookies := res.Cookies()
+				if len(cookies) != 1 || !cookies[0].Secure || !cookies[0].HttpOnly ||
+					cookies[0].SameSite != http.SameSiteLaxMode || cookies[0].Path != "/" ||
+					cookies[0].Domain != "" || (cookies[0].MaxAge < 0) != (target != local) {
+					t.Fatal("expected secure host-only browser binding on setup and expiry")
+				}
+			}
 			referrer := "no-referrer"
 			if target == local && status == 200 {
 				referrer = "same-origin"

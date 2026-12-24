@@ -17,7 +17,9 @@ for(const name of ["interactive","static"]){
   assert.equal(r.status,200);
   assert(!r.headers.get("set-cookie"));
   const body=await r.text();
-  assert(body.includes(appOrigin) && r.headers.get("content-security-policy").includes(appOrigin));
+  assert.equal(body.match(/\sdata-app-origin="([^"]+)"/)?.[1],appOrigin);
+  const directives=r.headers.get("content-security-policy").split(";").map(s=>s.trim().split(/\s+/));
+  assert.deepEqual(directives.filter(([name])=>name==="frame-ancestors"),[["frame-ancestors",appOrigin]]);
   docs[path]={body,headers:{...Object.fromEntries(r.headers),"cache-control":"no-store, no-transform"}};
 }
 writeFileSync(new URL("./frames-v2.json",import.meta.url),JSON.stringify({appOrigin,docs},null,2)+"\n");

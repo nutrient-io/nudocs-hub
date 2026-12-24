@@ -117,6 +117,30 @@ fi
         self.assertEqual(before,{p.name for p in self.home.iterdir()})
         self.assertEqual(self.log.read_text(),'')
 
+    def test_preserves_docker_launcher_name(self):
+        # OrbStack dispatches on argv[0]. The canonical target cannot
+        # serve Docker commands when invoked under its own basename.
+        target=self.bin/'docker-tools'
+        (self.bin/'docker').rename(target)
+        (self.bin/'docker').symlink_to(target)
+        self.stage()
+        executable(target,'''#!/bin/sh
+test "${0##*/}" = docker || exit 127
+case "$1 $2" in
+  "context inspect") echo unix:///private/tmp/example.sock;;
+  "--host unix:///private/tmp/example.sock") test "$3" = info && echo 29.0.0;;
+  *) exit 44;;
+esac
+''')
+        result=self.invoke('preflight')
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(self.log.read_text(),'')
+        alias=self.home/'tools/docker'
+        alias.unlink()
+        alias.symlink_to(self.bad/'docker')
+        self.assertNotEqual(self.invoke('preflight').returncode,0)
+        self.assertEqual(self.log.read_text(),'')
+
     def test_task_success_checks_pinned_executables_and_refuses_remote(self):
         self.stage()
         executable(self.bin/'docker','''#!/bin/sh

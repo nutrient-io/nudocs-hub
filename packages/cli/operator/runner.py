@@ -100,7 +100,9 @@ def preflight(root,pins):
         need(r.returncode==0 and r.stdout.strip(),reason)
         return r.stdout.decode('utf-8','replace').strip()
     run([root/'nhub','--version'],'The task cannot launch the enrolled CLI. Check package approval and access.')
-    docker=pins['tools']['docker']
+    # Use the same verified alias as the CLI. Some launchers, including
+    # OrbStack's docker-tools, dispatch based on the invoked filename.
+    docker=root/'tools'/'docker'
     reason=('Docker is unavailable to this task. Check the local daemon and task access with the operator. '
             'A Terminal check alone is insufficient. Keep the sandbox and permissions unchanged.')
     host=env.get('DOCKER_HOST')

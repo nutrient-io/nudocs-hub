@@ -178,7 +178,7 @@ func flyGitHubHandoff(ctx context.Context, origin string, open func(string), beg
 			}
 			w.Header().Set("Referrer-Policy", "same-origin")
 			w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
-			http.SetCookie(w, &http.Cookie{Name: cookieName, Value: binding, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode})
+			http.SetCookie(w, &http.Cookie{Name: cookieName, Value: binding, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			fmt.Fprintf(w, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NuDocs Hub · Connect GitHub</title>
@@ -237,7 +237,7 @@ button:hover{background:#252177}button:focus-visible{outline:3px solid #37339b;o
 				http.Error(w, "Invalid or expired registration. Return to your terminal.", 400)
 				return
 			}
-			http.SetCookie(w, &http.Cookie{Name: cookieName, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
+			http.SetCookie(w, &http.Cookie{Name: cookieName, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			_, _ = io.WriteString(w, "GitHub response received. Return to the terminal to check deployment.")
 			codes <- q.Get("code")
