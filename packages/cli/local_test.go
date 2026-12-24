@@ -35,7 +35,7 @@ func newLocalFixture(t *testing.T) (*localFixture, *cli) {
 		if r.URL.Path != "/healthz" || !strings.HasPrefix(r.Host, "hub.localhost:") || r.Header.Get("Authorization") != "" {
 			t.Error("unexpected local probe")
 		}
-		fmt.Fprint(w, `{"ok":true,"version":"0.1.4"}`)
+		fmt.Fprint(w, `{"ok":true,"version":"0.1.5"}`)
 	}))
 	_, f.port, _ = net.SplitHostPort(f.server.Listener.Addr().String())
 	f.server.Listener.Close()

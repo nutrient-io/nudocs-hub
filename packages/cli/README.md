@@ -4,7 +4,7 @@ Use `nudocs-hub` or its short alias `nhub` to talk to your Hub over HTTP.
 
 ## Install
 
-The CLI and application have separate releases. On macOS or Linux, use this installer to install or upgrade to [CLI 0.1.1](https://github.com/nutrient-io/nudocs-hub/releases/tag/cli-v0.1.1). See the [CLI release notes](CHANGELOG.md).
+The CLI and application have separate releases. On macOS or Linux, this command installs [CLI 0.1.1](https://github.com/nutrient-io/nudocs-hub/releases/tag/cli-v0.1.1), which starts Hub 0.1.4. See the [CLI release notes](CHANGELOG.md).
 
 ```sh
 curl -q --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v0.1.1/packages/cli/install.sh | NUDOCS_HUB_VERSION=0.1.1 sh
@@ -22,7 +22,7 @@ Compare the downloaded binary's SHA-256 digest with its entry in `SHA256SUMS`. O
 
 ## Try an agent workflow on your computer
 
-The `doctor`, `up` and `stop` commands require CLI 0.1.1 or later. Local startup was verified on macOS ARM64. Local Docker management on Linux, Intel Mac and Windows is experimental. To start without these commands, expand **Start with Docker Compose instead** in the [quick start](../../README.md#start-hub-locally). A browser-downloaded binary on macOS may be blocked by Gatekeeper. These builds are not notarized. Follow your organization's software installation policy.
+The `doctor`, `up` and `stop` commands require CLI 0.1.1 or later. Local startup was verified on macOS ARM64. Local Docker management on Linux, Intel Mac and Windows is experimental. To start without these commands, follow the [Docker Compose instructions](../../README.md#start-hub-locally). A browser-downloaded binary on macOS may be blocked by Gatekeeper. These builds are not notarized. Follow your organization's software installation policy.
 
 Start [Docker with Compose v2 or later](https://docs.docker.com/compose/install/). Use a local Docker engine with Linux containers. If building from source first, follow [Build and test](#build-and-test) and add the directory containing your compiled CLI to PATH.
 
@@ -53,18 +53,31 @@ Open the URL, select a figure and pin a comment asking for the source of the num
 **Local behavior**
 
 - `nhub doctor` checks Docker, Compose, storage ownership and the free port or running Hub. It starts no services and never sends credentials. For a running service it reads the saved destination locally. Docker checks network pool capacity and image availability at startup.
-- `nhub up` pulls the public NuDocs Hub 0.1.4 multi-architecture image by digest and PostgreSQL 16 Alpine on first use. It checks the reported Hub version before suggesting a login. It binds the Hub to IPv4 loopback and keeps PostgreSQL off the host network. This stack ignores inherited Hub image overrides, cloud conversion keys and project overrides. There is no update check or usage telemetry in these commands.
+- `nhub up` pulls the public NuDocs Hub multi-architecture image by digest and PostgreSQL 16 Alpine on first use. It checks the reported Hub version before suggesting a login. It binds the Hub to IPv4 loopback and keeps PostgreSQL off the host network. This stack ignores inherited Hub image overrides, cloud conversion keys and project overrides. There is no update check or usage telemetry in these commands.
 - Repeating `nhub up` reuses your managed stack. If another service occupies the port, run `nhub up --port 8181` and sign in at the printed URL. Stop a running managed Hub before changing ports. If Docker exhausted its address pools, choose an unused private IPv4 `/24` that does not overlap local, VPN or Docker routes and supply it with `--subnet` on initial setup.
 - `nhub stop` stops only the managed project and retains both volumes. Starting it again restores the same documents. This CLI does not adopt existing Compose stacks. The separate `local/stack.json` beside your CLI configuration stores the random project name, engine identifier, port and optional subnet. Keep that file and the original Docker volumes together. A changed engine, missing storage or an unexpected attachment requires investigation before reuse.
 - Use a local Docker socket or named pipe. The CLI connects directly to loopback for HTTP requests to `localhost` and `*.localhost`, preserving the host header even with a corporate proxy. HTTP requests to `hub.localhost` use IPv4 only. Browser sign-in also needs a browser that treats these hostnames as local.
 
 ### Local troubleshooting and upgrades
 
-CLI 0.1.1 starts Hub 0.1.4 even after a newer application release. Moving the registry's `latest` tag has no effect on this stack. The `--upgrade` flag accepts the template embedded in the CLI you installed. To try a different release independently, follow that release's Compose guide with a separate project and port.
+CLI 0.1.1 starts Hub 0.1.4. CLI 0.1.2 targets Hub 0.1.5. Moving the registry's `latest` tag has no effect on either stack. The `--upgrade` flag accepts the template embedded in the CLI you installed. To try a different release independently, follow that release's Compose guide with a separate project and port.
 
 Use `nhub doctor --verbose` for the project and state file path. Run `docker compose -p <project> ps --all` to check service status. The first startup may need several minutes to pull images and prepare storage. After a timeout, inspect Docker before retrying. The development stack stays stopped after a reboot until you run `nhub up`. Never tunnel this development login to the public internet.
 
-Both images are pinned by digest. If a later CLI changes the embedded stack definition, ordinary startup refuses to apply it to retained data. Run `nhub stop`, review the target version, and back up the stopped project's `_pgdata` and `_blobs` volumes together with `local/stack.json`. Only then run `nhub up --upgrade` to accept the new definition. This can run database migrations. Check the resulting URL, login and documents.
+If Docker exits but a plugin keeps its output open, the CLI reports an error after five seconds. Check the project status before retrying. The containers may already be running.
+
+**Moving from CLI 0.1.1 to 0.1.2**
+
+1. For an existing CLI-managed project, use the old CLI to run `nhub doctor --verbose` and note the project, port and state path. Run `nhub stop`. Back up the stopped project's `_pgdata` and `_blobs` volumes together with `local/stack.json`. Keep the matching CLI 0.1.1 installer. Skip this step for a fresh installation.
+2. Only after the verified `cli-v0.1.2` release appears on [GitHub Releases](https://github.com/nutrient-io/nudocs-hub/releases), install it on macOS or Linux with the command below. On Windows, use the manual download instructions above.
+
+   ```sh
+   curl -q --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v0.1.2/packages/cli/install.sh | NUDOCS_HUB_VERSION=0.1.2 sh
+   nhub --version
+   ```
+
+3. Confirm the output is `hub 0.1.2`. For a new project run `nhub up`. For retained data, `nhub doctor` and ordinary startup refuse a changed stack definition. Confirm the target is Hub 0.1.5 and run `nhub up --upgrade` only when ready to accept possible database migrations.
+4. Confirm `nhub doctor` reports Hub 0.1.5 at the expected address. Check your documents in the browser. Check `nhub whoami` before publishing because the CLI preserves your previous destination.
 
 After an interrupted upgrade, ordinary startup stays blocked until you confirm the stack again. Inspect the stopped project before retrying `nhub up --upgrade`. To roll back, restore a matching backup of both volumes and the state file with the previous CLI. A CLI downgrade alone cannot reverse migrations.
 
@@ -88,29 +101,29 @@ The CLI uses this endpoint independently of your login. It requires HTTPS except
 From the repository root, using the Go version in [go.mod](go.mod):
 
 ```sh
-(cd packages/cli && CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=0.1.1" -o ../../dist/cli/nhub .)
+(cd packages/cli && CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=0.1.2" -o ../../dist/cli/nhub .)
 export PATH="$PWD/dist/cli:$PATH"
 nhub --version
 (cd packages/cli && go test ./...)
 ```
 
-On Windows use `go build -ldflags "-X main.version=0.1.1" -o ../../dist/cli/nhub.exe .` from `packages/cli`. The client continues to use the config file created by earlier versions.
+On Windows use `go build -ldflags "-X main.version=0.1.2" -o ../../dist/cli/nhub.exe .` from `packages/cli`. The client continues to use the config file created by earlier versions.
 
 `pnpm test` also runs the CLI integration suite, which builds the Go executable and drives it against the hub over HTTP with a temporary Postgres database. For just this suite, run `pnpm --filter @artifact-hub/cli-integration test` with Postgres running and Python 3 available for the POSIX terminal tests.
 
 To build all six cross-compiled binaries (`nudocs-hub-*` plus `hub-*` compatibility copies), checksums and notices locally (always written to `packages/cli/dist`):
 
 ```sh
-bash packages/cli/build-release.sh 0.1.1
+bash packages/cli/build-release.sh 0.1.2
 ```
 
-`build-release.sh` only creates local assets. It takes a version such as `0.1.1` and writes six platform binaries, six compatibility copies, notices and `SHA256SUMS` under `packages/cli/dist`.
+`build-release.sh` only creates local assets. It takes a version such as `0.1.2` and writes six platform binaries, six compatibility copies, notices and `SHA256SUMS` under `packages/cli/dist`.
 
 ### Maintainer release procedure
 
 Publish CLI releases through the [protected CLI workflow](../../.github/workflows/cli-publish.yml) only. Follow the [release channel guide](../../docs/RELEASE-CHANNELS.md). Before creating any tag, a release owner must verify the old CLI and application publishers are disabled, the `release-cli` environment is protected and the reviewed main tip has passed the required checks. Stop if the workflow is missing, a legacy publisher is active or the source has changed.
 
-1. Merge the CLI changes through review after the channel migration. Complete the CLI release before starting the application beta observation period.
+1. Keep CLI changes off main during the application beta freeze. For CLI 0.1.2, first verify the published Hub 0.1.5 stable index and both Linux architectures. Check the embedded image digest and health version against that release. Rehearse a fresh install, an upgrade with retained data and a restore before merging through review.
 2. A release owner verifies the signed `cli-vX.Y.Z` tag on the exact reviewed main tip and dispatches the CLI workflow from main. Either owner, including the dispatcher, verifies the source revision, signing fingerprint and asset inventory before approving.
 3. The workflow publishes the verified files to GitHub Releases. An optional self-update bucket is a separate, protected distribution step. Leave it disabled unless provisioned and approved.
 4. Verify the public download and checksum on a clean machine before advancing any installer defaults. Then update the [root quickstart](../../README.md#install-the-cli) and [MCP registry guide](../../packaging/mcp-registry/README.md) in a separate documentation PR. If verification fails, stop and follow the recovery procedure. Never fall back to the legacy tag publisher.

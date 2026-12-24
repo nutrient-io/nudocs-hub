@@ -1,5 +1,10 @@
 # NuDocs Hub CLI release notes
 
+## [0.1.2]
+
+- The local stack targets Hub 0.1.5. For a CLI 0.1.1 project, stop Hub and back up both volumes and `local/stack.json` together before running `nhub up --upgrade`. Run `nhub doctor` with CLI 0.1.2 to see the target Hub version first. On a stopped project, `nhub up --upgrade` accepts possible migrations immediately. [Upgrade and restore instructions](README.md#local-troubleshooting-and-upgrades).
+- If Docker exits successfully while a plugin keeps its output open, the CLI now stops waiting after five seconds and reports an error. Inspect the project before retrying. Docker may already have started the containers.
+
 ## [0.1.1]
 
 - Use `nhub doctor`, `nhub up` and `nhub stop` for local review sessions. These commands use Docker Compose v2 or later and a loopback-only deployment of NuDocs Hub 0.1.4. PostgreSQL and the Hub image are pinned by digest. The CLI checks the Hub version before reporting success. Cloud conversions are disabled in this stack.
