@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Decision check · Workshop budget</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: #f8f5ed; color: #103d41; font: 17px/1.45 system-ui, sans-serif }
+  main { max-width: 820px; margin: auto; padding: clamp(20px, 6vw, 54px) 22px }
+  header, label, footer { display: flex; align-items: baseline; justify-content: space-between; gap: 10px }
+  header { border-bottom: 1px solid #a9b8b4; padding-bottom: 14px; font-size: 14px }
+  h1 { font-size: clamp(34px, 6vw, 56px); line-height: 1.06; letter-spacing: -.045em; margin: .7em 0 .3em }
+  p { margin: 0 0 26px }
+  section { padding: clamp(18px, 4vw, 34px); border-radius: 16px; background: #dfede4 }
+  label { font-weight: 650 }
+  #count { font-size: 28px }
+  input { width: 100%; margin: 0 0 14px; height: 42px; accent-color: #103d41; cursor: pointer }
+  #result { display: block; font-weight: 750; font-size: clamp(27px, 4vw, 40px); letter-spacing: -.03em }
+  #result.over { color: #942e12 }
+  #cost { font-variant-numeric: tabular-nums }
+  footer { margin-top: 18px; font-size: 15px; align-items: center }
+  button { border: 1px solid; border-radius: 8px; padding: 10px 16px; font: inherit; color: inherit; background: transparent; cursor: pointer }
+  :focus-visible { outline: 3px solid #94411f; outline-offset: 3px }
+</style>
+<main>
+  <header><strong>Decision check</strong> Workshop · Fictional data</header>
+  <h1>Can we invite 40 people?</h1>
+  <p>We have $4,500 for the workshop. The room costs $1,200 and supplies cost $85 per guest.</p>
+  <section aria-label="Workshop estimate">
+    <label for="guests">Guests <span id="count">36</span></label>
+    <input id="guests" type="range" min="10" max="60" value="36">
+    <div aria-live="polite" aria-atomic="true">
+      <output id="result" for="guests">$240 left</output>
+      <span id="cost">$4,260 of $4,500</span>
+    </div>
+  </section>
+  <footer><span>Try 40 guests. How many fit the budget?</span><button type="button">Reset</button></footer>
+</main>
+<script>
+  const guests = document.getElementById("guests");
+  const result = document.getElementById("result");
+  const dollars = value => "$" + value.toLocaleString("en-US");
+  function update() {
+    const cost = 1200 + 85 * guests.valueAsNumber;
+    const balance = 4500 - cost;
+    document.getElementById("count").textContent = guests.value;
+    document.getElementById("cost").textContent = dollars(cost) + " of $4,500";
+    result.textContent = dollars(Math.abs(balance)) + (balance < 0 ? " over budget" : " left");
+    result.classList.toggle("over", balance < 0);
+  }
+  guests.addEventListener("input", update);
+  document.querySelector("button").addEventListener("click", () => {
+    guests.value = guests.defaultValue;
+    update();
+  });
+  update();
+</script>
+</html>

@@ -2,6 +2,8 @@
 
 Thank you for your interest in contributing to **NuDocs Hub (`nudocs-hub`)**! This guide covers local development setup, repository layout, building the Go CLI from source, and the verification checks required before opening a pull request.
 
+For a free, self-contained HTML example, start with [Submit a community template](docs/TEMPLATE-SUBMISSIONS.md). It includes a working example, a local checker and a pull request checklist. Maintainers review each version separately before considering it for the gallery.
+
 ---
 
 ## Prerequisites

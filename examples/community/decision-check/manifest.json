@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "templateId": "example-studio/decision-check",
+  "creatorId": "example-studio",
+  "slug": "decision-check",
+  "version": "1.0.0",
+  "title": "Decision check",
+  "goal": "Can we fit 40 guests into a fixed workshop budget?",
+  "exampleBrief": "Budget $4,500 for a fictional workshop. The room is $1,200 and supplies cost $85 per person. Start with 36 guests.",
+  "customization": "Replace the budget, room cost and per-person cost. Recalculate the totals as attendance changes and check both sides of the budget limit.",
+  "capabilities": [],
+  "supportedAgents": ["local-cli"],
+  "preview": {
+    "path": "/template-previews/decision-check/",
+    "sha256": "ea39e83e1b6509ebea85db0d4e0b68de4937daf253f5f4b4f07e8936b98e9301"
+  },
+  "payload": {
+    "path": "/templates/decision-check/original.txt",
+    "sha256": "ea39e83e1b6509ebea85db0d4e0b68de4937daf253f5f4b4f07e8936b98e9301"
+  },
+  "rights": {
+    "license": "Apache-2.0",
+    "assets": [],
+    "fonts": [],
+    "derivedFrom": []
+  }
+}
