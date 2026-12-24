@@ -91,10 +91,11 @@ describe("design preservation", () => {
     const d = convertDesign(sample);
     expect(d.removed.scripts).toBe(0);
     expect(d.original).toContain("How full is the studio?");
-    expect(d.original).not.toContain("<script>");
+    expect(d.original).not.toMatch(/<\/?script\b/i);
     const changed = d.variables.map((v, i) => (i === 0 ? { ...v, name: "first-day", value: "63" } : v));
     const proposal = d.render(changed, "A fictional plan");
-    expect(proposal).not.toMatch(/Print studio|How full is the studio|day-one|Saturday|Sunday|<script>/);
+    expect(proposal).not.toMatch(/Print studio|How full is the studio|day-one|Saturday|Sunday/i);
+    expect(proposal).not.toMatch(/<\/?script\b/i);
     expect(proposal).toMatch(/font-family:georgia,\s*serif/i);
     expect(proposal).toContain("grid-template-columns:3fr 2fr");
     expect(proposal).toContain("@media");
@@ -114,13 +115,14 @@ describe("design preservation", () => {
     <input type="hidden" value="CANARY_VALUE"><img src="CANARY_ASSET">
     <div hidden>CANARY_HIDDEN</div><span aria-label="CANARY_ARIA">CANARY_RESULT</span>
     <script type="application/json">{"data":"CANARY_EMBED"}</script>
-    <script>throw new Error("CANARY_CODE")</script></main>`;
+    <ScRiPt>throw new Error("CANARY_CODE")</ScRiPt></main>`;
     const d = convertDesign(source);
     expect(d.original).toContain("CANARY_PERSON");
     expect(d.removed.scripts).toBe(2);
     const publicHtml = d.render(d.variables, createDesignFields().title);
     expect(publicHtml).toContain("display:grid");
-    expect(publicHtml).not.toMatch(/CANARY|example.invalid|src=|href=|script>/);
+    expect(publicHtml).not.toMatch(/CANARY|example\.invalid|src=|href=/i);
+    expect(publicHtml).not.toMatch(/<\/?script\b/i);
   });
   it("does not draw a bar's source value into another coordinate on export", () => {
     const d = convertDesign('<svg viewBox="0 0 100 100"><rect width="8" height="87"/></svg>');
