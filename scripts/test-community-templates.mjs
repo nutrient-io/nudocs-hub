@@ -144,6 +144,10 @@ test("check both digests and flag unsupported references without running the fil
     "new BroadcastChannel()",
     'eval("1")',
     '<button onclick="update()">Refresh</button>',
+    '<a href="javascript:void(0)">Action</a>',
+    "<frame>",
+    "<applet>",
+    'import "./module.js";',
   ]) {
     f.write("template.html", source + extra);
     f.json("manifest.json", (m) => {
@@ -155,4 +159,17 @@ test("check both digests and flag unsupported references without running the fil
     });
     assert.throws(f.check, /dependency|script|event handler/);
   }
+});
+
+test("commented script markers cannot mask a real event attribute", (t) => {
+  const f = fixture(t);
+  const html = readFileSync(new URL("template.html", example), "utf8").replace(
+    /<script>[\s\S]*?<\/script>/,
+    '<!-- <script> --><button onclick="update()">Refresh</button><!-- </script> -->',
+  );
+  f.write("template.html", html);
+  f.json("manifest.json", (m) => {
+    m.preview.sha256 = m.payload.sha256 = createHash("sha256").update(html).digest("hex");
+  });
+  assert.throws(f.check, /script|event handler/);
 });
