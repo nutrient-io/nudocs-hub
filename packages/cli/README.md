@@ -4,6 +4,14 @@ Use `nudocs-hub` or its short alias `nhub` to talk to your Hub over HTTP.
 
 ## Install
 
+The [managed deployment preview](DEPLOY.md) targets the next standalone CLI. The stable installer below remains pinned until publication is verified. For development builds, use the instructions in the preview guide.
+
+After the signed `cli-v0.1.2` release has been published and verified, its version-specific command is
+
+```sh
+curl -q --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v0.1.2/packages/cli/install.sh | NUDOCS_HUB_VERSION=0.1.2 sh
+```
+
 The CLI and application have separate releases. On macOS or Linux, use this installer to install or upgrade to [CLI 0.1.1](https://github.com/nutrient-io/nudocs-hub/releases/tag/cli-v0.1.1). See the [CLI release notes](CHANGELOG.md).
 
 ```sh

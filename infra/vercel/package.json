@@ -1,0 +1,10 @@
+{
+  "name": "nhub-vercel-runtime",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@vercel/blob": "3.0.1" },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "../../packages/sandbox/node_modules/.bin/tsx --test *.test.mjs"
+  }
+}

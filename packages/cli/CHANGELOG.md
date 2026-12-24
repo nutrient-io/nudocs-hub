@@ -1,5 +1,11 @@
 # NuDocs Hub CLI release notes
 
+## [0.1.2]
+
+- Preview deployment to Fly.io, Vercel and Cloudflare Workers using provider hostnames and a private GitHub App. Preview the planned resources with `--plan`. Provider usage can incur charges.
+- Check deployment access, back up encrypted data, rehearse recovery and retire a verified target. A local readiness page lets you interrupt setup before proceeding to GitHub.
+- The standalone release embeds the Vercel and Worker runtimes. Local `doctor`, `up` and `stop` retain the existing loopback stack.
+
 ## [0.1.1]
 
 - Use `nhub doctor`, `nhub up` and `nhub stop` for local review sessions. These commands use Docker Compose v2 or later and a loopback-only deployment of NuDocs Hub 0.1.4. PostgreSQL and the Hub image are pinned by digest. The CLI checks the Hub version before reporting success. Cloud conversions are disabled in this stack.

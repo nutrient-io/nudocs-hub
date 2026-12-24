@@ -49,16 +49,25 @@ jobs:
         with:
           go-version-file: packages/cli/go.mod
           cache: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.1
+          package-manager-cache: false
+      - name: Enable the repository's pinned pnpm for the deployment runtimes
+        run: corepack enable
       - name: Test and build
         working-directory: packages/cli
         run: |
           (cd ../.. && node scripts/check-oss-hygiene.mjs)
+          (cd ../.. && pnpm install --frozen-lockfile --ignore-scripts)
+          python3 -B pack_fly.py --release
           go test ./...
           test -s README.md
           grep -Fxq "## [${REQUEST#cli-v}]" CHANGELOG.md
           # The tag-specific install command must fetch this installer and this binary version.
           grep -Fq "/${REQUEST}/packages/cli/install.sh | NUDOCS_HUB_VERSION=${REQUEST#cli-v} sh" README.md
-          bash build-release.sh "${REQUEST#cli-v}"
+          NHUB_BUILD_SHA="$(git rev-parse HEAD)" bash build-release.sh "${REQUEST#cli-v}"
+          go test -tags cloudassets -run '^Test(CloudRuntimeRoot|EmbeddedDeploymentHelpers|BackupToolsExport)$' ./...
           test "$(dist/nudocs-hub-linux-amd64 --version)" = "hub ${REQUEST#cli-v}"
       - name: Verify CLI inventory and record source
         id: build

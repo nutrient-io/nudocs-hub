@@ -39,7 +39,7 @@ import {
   type SlackUnfurlDenial,
   type SlackUser,
 } from "@artifact-hub/core";
-import { emailDomainAllowed } from "./auth.js";
+import { accountEmailAllowed } from "./auth.js";
 import { readBodyLimited } from "./body.js";
 import type { Config } from "./config.js";
 import { HttpError } from "./errors.js";
@@ -310,13 +310,9 @@ export class SlackDirectory {
 }
 
 /** The member's email when they count as a Nutrient person, else null. */
-export function nutrientEmail(
-  user: SlackUser,
-  teamId: string,
-  allowedDomains: readonly string[],
-): string | null {
+export function nutrientEmail(user: SlackUser, teamId: string, config: Config): string | null {
   if (user.teamId !== teamId || user.deleted || user.isBot || user.isGuest || user.isStranger) return null;
-  if (!user.email || !emailDomainAllowed(user.email, allowedDomains)) return null;
+  if (!user.email || !accountEmailAllowed(user.email, config)) return null;
   return user.email;
 }
 
@@ -694,7 +690,7 @@ export function createSlackEvents(opts: SlackEventsOptions): SlackEvents {
           }
           continue;
         }
-        const email = nutrientEmail(user, slack.teamId, config.allowedEmailDomains);
+        const email = nutrientEmail(user, slack.teamId, config);
         if (!email) return { ok: false, reason: "audience_unverified", members: members.length };
         emails.push(email);
         slackUserIds.push(user.id);
@@ -707,7 +703,7 @@ export function createSlackEvents(opts: SlackEventsOptions): SlackEvents {
           // Slack guests (`is_restricted`/`is_ultra_restricted`) and external Slack Connect users
           // (`is_stranger`) cannot read public channels they have not been added to.
           if (user.isGuest || user.isStranger) continue;
-          const email = nutrientEmail(user, slack.teamId, config.allowedEmailDomains);
+          const email = nutrientEmail(user, slack.teamId, config);
           if (!email) {
             return { ok: false, reason: "audience_unverified", members: members.length };
           }
@@ -744,12 +740,12 @@ export function createSlackEvents(opts: SlackEventsOptions): SlackEvents {
   async function posterUserId(org: string, poster: string): Promise<string | null> {
     const bound = await findUserBySlackId(db, org, slack.teamId, poster);
     if (bound) {
-      return emailDomainAllowed(bound.email, config.allowedEmailDomains) ? bound.id : null;
+      return accountEmailAllowed(bound.email, config) ? bound.id : null;
     }
     if (requireBinding) return null;
     const user = await directory.get(poster, { left: 1 });
     if (!user) return null;
-    const email = nutrientEmail(user, slack.teamId, config.allowedEmailDomains);
+    const email = nutrientEmail(user, slack.teamId, config);
     if (!email) return null;
     const unbound = await findUnboundUserByEmailForSlack(db, org, slack.teamId, email, poster);
     return unbound?.id ?? null;
@@ -794,7 +790,7 @@ export function createSlackEvents(opts: SlackEventsOptions): SlackEvents {
             expectedOidcIssuer,
             members: audience.slackMembers,
             workspaceMembers: audience.workspaceMembers,
-            isEmailAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains),
+            isEmailAllowed: (e) => accountEmailAllowed(e, config),
             posterSlackUserId: ev.user,
           },
         });
@@ -1039,7 +1035,7 @@ export function createSlackEvents(opts: SlackEventsOptions): SlackEvents {
           slackUserId: ev.user,
           requireSlackBinding: requireBinding,
           expectedOidcIssuer,
-          isEmailAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains),
+          isEmailAllowed: (e) => accountEmailAllowed(e, config),
           acceptedBindingMode: "legacy_unverified",
           expectedBoundUserId: null,
           body: ev.text.trim() || "(unverified legacy reply)",
@@ -1074,7 +1070,7 @@ export function createSlackEvents(opts: SlackEventsOptions): SlackEvents {
       return;
     }
     const slackUser = lookup.user;
-    let email = slackUser ? nutrientEmail(slackUser, slack.teamId, config.allowedEmailDomains) : null;
+    let email = slackUser ? nutrientEmail(slackUser, slack.teamId, config) : null;
     // For deferred unbound email-fallback replies (accepted during a `users.info` outage), require
     // strict temporally valid Slack profile evidence (`user.updated < floor(message_ts)`) so a
     // same-second or mid-outage profile-email change can never misattribute the queued reply to a
@@ -1134,7 +1130,7 @@ export function createSlackEvents(opts: SlackEventsOptions): SlackEvents {
         slackUserId: ev.user,
         requireSlackBinding: requireBinding,
         expectedOidcIssuer,
-        isEmailAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains),
+        isEmailAllowed: (e) => accountEmailAllowed(e, config),
         acceptedBindingMode,
         expectedBoundUserId: acceptedUserId,
         ...(deferredFallbackCreatedAt ? { deferredFallbackCreatedAt, deferredAuthUserIds } : {}),
@@ -1338,7 +1334,7 @@ export function createSlackEvents(opts: SlackEventsOptions): SlackEvents {
           eventId,
           requireBinding,
           expectedOidcIssuer,
-          isEmailAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains),
+          isEmailAllowed: (e) => accountEmailAllowed(e, config),
           now: new Date(now()),
         });
       } catch {
@@ -1369,7 +1365,7 @@ export function createSlackEvents(opts: SlackEventsOptions): SlackEvents {
               eventId,
               requireBinding,
               expectedOidcIssuer,
-              isEmailAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains),
+              isEmailAllowed: (e) => accountEmailAllowed(e, config),
               deferFallbackIdentity: true,
               initialNextAttemptAt: new Date(now() + retryDelayMs),
               now: new Date(now()),
@@ -1402,9 +1398,7 @@ export function createSlackEvents(opts: SlackEventsOptions): SlackEvents {
           if (eventId) remember(eventId);
           return ok();
         }
-        const rawVerifiedEmail = lookup.user
-          ? nutrientEmail(lookup.user, slack.teamId, config.allowedEmailDomains)
-          : null;
+        const rawVerifiedEmail = lookup.user ? nutrientEmail(lookup.user, slack.teamId, config) : null;
         // Enforce the exact same strict `user.updated < floor(message_ts)` profile-timestamp gate
         // before pinning an unbound fallback identity on a successful first `users.info` lookup so
         // an older or redelivered reply can never be attributed to a newer profile email.
@@ -1438,7 +1432,7 @@ export function createSlackEvents(opts: SlackEventsOptions): SlackEvents {
             eventId,
             requireBinding,
             expectedOidcIssuer,
-            isEmailAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains),
+            isEmailAllowed: (e) => accountEmailAllowed(e, config),
             acceptedFallbackEmail: verifiedEmail,
             now: new Date(now()),
           });
@@ -1486,7 +1480,7 @@ export function createSlackEvents(opts: SlackEventsOptions): SlackEvents {
     directory,
     resolveAudience,
     orgId,
-    nutrientEmail: (user) => nutrientEmail(user, slack.teamId, config.allowedEmailDomains),
+    nutrientEmail: (user) => nutrientEmail(user, slack.teamId, config),
     idle: () =>
       running === 0 && waiting.length === 0 && scheduledRetries === 0
         ? Promise.resolve()

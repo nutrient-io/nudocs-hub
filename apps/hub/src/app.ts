@@ -6,6 +6,7 @@
 // handler, untouched by the app's middleware; every other host is the app (API, MCP, web).
 
 import { readFile } from "node:fs/promises";
+import { isIPv6 } from "node:net";
 import { join } from "node:path";
 import {
   type AdminActorVerification,
@@ -74,16 +75,16 @@ import { z } from "zod";
 import {
   type AuthContext,
   type AuthEnv,
+  accountEmailAllowed,
   assertSameSiteRequest,
   clearDevCookie,
   createAuthenticator,
-  emailDomainAllowed,
   setDevCookie,
 } from "./auth.js";
 import { mediaTypeOf, readBodyLimited, readJson, readMultipart } from "./body.js";
 import { BridgeService, bridgeMethods } from "./bridge.js";
 import { cliReleaseRoutes, type ReadCliRelease, readCliReleaseAvailability } from "./cli-releases.js";
-import { type Config, isContentDomainHost, isOrgAdmin } from "./config.js";
+import { type Config, isContentDomainHost, isOrgAdmin, managedContentHostAllowed } from "./config.js";
 import { createDwsPdfProvider } from "./dws-viewer.js";
 import { errorBody, HttpError, invalid, NOT_FOUND_BODY, toErrorResponse, unauthenticated } from "./errors.js";
 import { contentDisposition, contentDispositionForFilename } from "./filename.js";
@@ -390,7 +391,8 @@ function isLoopbackHost(hostname: string): boolean {
 function isPrivateOrLoopbackIp(hostname: string): boolean {
   if (isLoopbackHost(hostname)) return true;
   const bare = hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
-  if (bare === "::1" || bare.startsWith("fdaa:") || bare.startsWith("fc") || bare.startsWith("fd")) {
+  // Only fc00::/7 is IPv6 unique-local. A DNS prefix or short group like fc:: does not qualify.
+  if (isIPv6(bare) && /^f[cd][0-9a-f]{2}:/.test(bare)) {
     return true;
   }
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(bare);
@@ -584,7 +586,13 @@ export function createApp(opts: AppOptions) {
     return isContentDomainHost(name, contentSuffix);
   };
   app.use("*", async (c, next) => {
-    if (isContentHost(hostOf(c))) return contentHandler(c.req.raw);
+    const host = hostOf(c);
+    if (isContentHost(host)) {
+      if (!managedContentHostAllowed(config, host)) {
+        return c.text("not found", 404, { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+      }
+      return contentHandler(c.req.raw);
+    }
     return next();
   });
 
@@ -600,12 +608,14 @@ export function createApp(opts: AppOptions) {
       h.set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
   });
 
-  // ---- Host enforcement: refuse *.fly.dev and any host other than APP_ORIGIN ----
+  // ---- Host enforcement: only a direct OIDC deployment may use its exact Fly app host ----
   // Content hosts were already dispatched above. In cloudflare-access mode only APP_ORIGIN is
   // accepted (plus non-proxied private-IP/loopback /healthz for Fly's internal machine checks).
   // In dev mode loopback hosts are also accepted for local development and tests, while *.fly.dev
   // and foreign hosts are always rejected with 421 Misdirected Request.
   const appHost = new URL(config.appOrigin).host.toLowerCase();
+  const directFly =
+    config.allowDirectFlyOrigin && config.authMode === "oidc" && config.nodeEnv === "production";
   const isInternalHealthCheck = (c: Context, hostname: string) =>
     c.req.path === "/healthz" &&
     (c.req.method === "GET" || c.req.method === "HEAD") &&
@@ -619,7 +629,7 @@ export function createApp(opts: AppOptions) {
     const rawHost = hostOf(c);
     const normalizedHost = rawHost.toLowerCase();
     const hostname = hostnameOf(rawHost);
-    if (!hostname || isFlyDevHost(hostname)) {
+    if (!hostname || (isFlyDevHost(hostname) && !(directFly && normalizedHost === appHost))) {
       return c.json(errorBody("misdirected_request", "host not allowed"), 421);
     }
     if (normalizedHost === appHost) return next();
@@ -754,6 +764,7 @@ export function createApp(opts: AppOptions) {
       (/^\/g\/[^/]+$/.test(c.req.path) ||
         /^\/api\/guest\/[^/]+\/(item|render|content|preview)$/.test(c.req.path))
     ) {
+      if (config.blobDriver === "r2") return c.notFound();
       return next();
     }
     // Standard OIDC routes (AUTH_MODE=oidc).
@@ -860,7 +871,7 @@ export function createApp(opts: AppOptions) {
     app.post("/api/dev/session", async (c) => {
       assertSameSiteRequest(c, config);
       const body = devSessionSchema.parse(await readJson(c.req.raw, SMALL_JSON_BYTES));
-      if (!emailDomainAllowed(body.email, config.allowedEmailDomains)) {
+      if (!accountEmailAllowed(body.email, config)) {
         throw invalid(`email must be an address at ${config.allowedEmailDomains.join(", ")}`);
       }
       const auth = await authenticator.devSignIn(body.email);
@@ -878,10 +889,14 @@ export function createApp(opts: AppOptions) {
 
   async function effectiveFeaturesFor(c: Context<AuthEnv>) {
     const overrides = await getOrgFeatureOverrides(db, await orgIdOf(c));
+    const effective = resolveFeatureFlags(config.features, overrides);
+    // A restored database may carry overrides from a different host.
+    if (config.blobDriver === "r2")
+      Object.assign(effective, { guest_links: false, connectors: false, ai_bridge: false });
     return {
       defaults: config.features,
       overrides,
-      effective: resolveFeatureFlags(config.features, overrides),
+      effective,
     };
   }
 
@@ -933,7 +948,7 @@ export function createApp(opts: AppOptions) {
           : { status: "not_configured" as const, models: [] },
       // Active Hub feature flags + org admin toggleable flags (non-secret booleans).
       features: {
-        presence: true,
+        presence: config.blobDriver !== "r2",
         html_wait_controls: config.dwsHtmlWaitControls !== null,
         ...effective,
       },
@@ -962,8 +977,7 @@ export function createApp(opts: AppOptions) {
   ): AdminActorVerification => ({
     expectedOidcIssuer: activeOidcIssuer(config),
     ...(auth.via === "oidc" ? { expectedSessionGen: auth.user.sessionGeneration } : {}),
-    isActorAllowed: (email) =>
-      emailDomainAllowed(email, config.allowedEmailDomains) && isOrgAdmin(config, email),
+    isActorAllowed: (email) => accountEmailAllowed(email, config) && isOrgAdmin(config, email),
     ...(extra?.requiredAgentScope ? { requiredAgentScope: extra.requiredAgentScope } : {}),
     ...(auth.via === "agent" && auth.principal.tokenId
       ? { requireAgentTokensEnabled: { defaults: config.features } }
@@ -973,7 +987,7 @@ export function createApp(opts: AppOptions) {
   const shareActorVerification = (auth: AuthContext) => ({
     expectedOidcIssuer: activeOidcIssuer(config),
     ...(auth.via === "oidc" ? { expectedSessionGen: auth.user.sessionGeneration } : {}),
-    isActorAllowed: (email: string) => emailDomainAllowed(email, config.allowedEmailDomains),
+    isActorAllowed: (email: string) => accountEmailAllowed(email, config),
     ...(auth.via === "agent" && auth.principal.tokenId
       ? { requireAgentTokensEnabled: { defaults: config.features } }
       : {}),
@@ -984,6 +998,9 @@ export function createApp(opts: AppOptions) {
     if (auth.via === "agent")
       throw new HttpError(403, "forbidden", "agent tokens cannot manage feature flags");
     const body = featureToggleSchema.parse(await readJson(c.req.raw, SMALL_JSON_BYTES));
+    if (config.blobDriver === "r2" && ["guest_links", "connectors", "ai_bridge"].includes(body.flag)) {
+      throw new HttpError(403, "feature_disabled", "this deployment does not support the requested feature");
+    }
     const overrides = await setOrgFeatureFlag(db, principalOf(c), body.flag, body.enabled, {
       isAdmin: isOrgAdmin(config, auth.user.email),
       actorVerification: adminActorVerification(auth),
@@ -1026,7 +1043,7 @@ export function createApp(opts: AppOptions) {
       expectedOidcIssuer: activeOidcIssuer(config),
       ...(auth.via === "oidc" ? { actorExpectedSessionGen: auth.user.sessionGeneration } : {}),
       actorExpectedOidcIssuer: activeOidcIssuer(config),
-      isActorAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains) && isOrgAdmin(config, e),
+      isActorAllowed: (e) => accountEmailAllowed(e, config) && isOrgAdmin(config, e),
     });
     return c.json(
       {
@@ -1056,7 +1073,7 @@ export function createApp(opts: AppOptions) {
       actorUserId: auth.user.id,
       ...(auth.via === "oidc" ? { actorExpectedSessionGen: auth.user.sessionGeneration } : {}),
       actorExpectedOidcIssuer: activeOidcIssuer(config),
-      isActorAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains) && isOrgAdmin(config, e),
+      isActorAllowed: (e) => accountEmailAllowed(e, config) && isOrgAdmin(config, e),
     });
     return c.json({ removed }, 200, { "Cache-Control": "no-store" });
   });
@@ -1125,8 +1142,7 @@ export function createApp(opts: AppOptions) {
         expiresAt,
         ...(auth.via === "oidc" ? { expectedSessionGen: auth.user.sessionGeneration } : {}),
         isEmailAllowed: (e) =>
-          emailDomainAllowed(e, config.allowedEmailDomains) &&
-          (!body.scopes.includes("audit") || isOrgAdmin(config, e)),
+          accountEmailAllowed(e, config) && (!body.scopes.includes("audit") || isOrgAdmin(config, e)),
         requireAgentTokensEnabled: { defaults: config.features },
       });
       return c.json(
@@ -1212,7 +1228,7 @@ export function createApp(opts: AppOptions) {
         orgId: org.id,
         deviceCode: body.device_code,
         expectedOidcIssuer: activeOidcIssuer(config),
-        isEmailAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains),
+        isEmailAllowed: (e) => accountEmailAllowed(e, config),
         isAdminAllowed: (e) => isOrgAdmin(config, e),
         requireAgentTokensEnabled: { defaults: config.features },
       });
@@ -1281,7 +1297,7 @@ export function createApp(opts: AppOptions) {
         isAdmin: isOrgAdmin(config, auth.user.email),
         expectedOidcIssuer: activeOidcIssuer(config),
         ...(auth.via === "oidc" ? { expectedSessionGen: auth.user.sessionGeneration } : {}),
-        isEmailAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains),
+        isEmailAllowed: (e) => accountEmailAllowed(e, config),
       });
       return c.json(
         {
@@ -2244,7 +2260,7 @@ export function createApp(opts: AppOptions) {
           boundUsers: bySlackUserId,
           protectedEmails,
           revokedSlackUserIds,
-          isEmailAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains),
+          isEmailAllowed: (e) => accountEmailAllowed(e, config),
           requireBinding,
         },
       );
@@ -2264,7 +2280,7 @@ export function createApp(opts: AppOptions) {
         const merged = [...slackMatches];
         for (const u of orgUsers) {
           if (merged.length >= PEOPLE_RESULTS_MAX) break;
-          if (seenIds.has(u.userId)) continue;
+          if (seenIds.has(u.userId) || (config.managedFly && !accountEmailAllowed(u.email, config))) continue;
           seenIds.add(u.userId);
           merged.push({ email: u.email, name: u.name, user_id: u.userId });
         }
@@ -2282,7 +2298,9 @@ export function createApp(opts: AppOptions) {
     return c.json(
       {
         available: true,
-        people: orgPeople.map((p) => ({ email: p.email, name: p.name, user_id: p.userId })),
+        people: orgPeople
+          .filter((p) => !config.managedFly || accountEmailAllowed(p.email, config))
+          .map((p) => ({ email: p.email, name: p.name, user_id: p.userId })),
       },
       200,
       { "Cache-Control": "no-store" },

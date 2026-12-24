@@ -77,7 +77,7 @@ import {
   slackRecoveryRefusal,
   slackRepliesToRedact,
 } from "@artifact-hub/core";
-import { emailDomainAllowed } from "./auth.js";
+import { accountEmailAllowed } from "./auth.js";
 import type { Config } from "./config.js";
 import { HttpError, invalid } from "./errors.js";
 import { activeOidcIssuer } from "./oidc.js";
@@ -377,7 +377,7 @@ export function createSlackPosts(opts: SlackPostsOptions): SlackPosts {
               expectedOidcIssuer: activeOidcIssuer(config),
               members: audience.slackMembers,
               workspaceMembers: audience.workspaceMembers,
-              isEmailAllowed: (e: string) => emailDomainAllowed(e, config.allowedEmailDomains),
+              isEmailAllowed: (e: string) => accountEmailAllowed(e, config),
               expectedSender: {
                 userId: person.id,
                 slackUserId: meId,
@@ -454,7 +454,7 @@ export function createSlackPosts(opts: SlackPostsOptions): SlackPosts {
       }
       const effectiveVerification: ShareActorVerification = actorVerification ?? {
         expectedOidcIssuer: activeOidcIssuer(config),
-        isActorAllowed: (email) => emailDomainAllowed(email, config.allowedEmailDomains),
+        isActorAllowed: (email) => accountEmailAllowed(email, config),
         ...(principal.kind === "agent" && principal.tokenId
           ? { requireAgentTokensEnabled: { defaults: config.features } }
           : {}),
@@ -618,7 +618,7 @@ export function createSlackPosts(opts: SlackPostsOptions): SlackPosts {
             expectedOidcIssuer: activeOidcIssuer(config),
             members: aud.slackMembers,
             workspaceMembers: aud.workspaceMembers,
-            isEmailAllowed: (e: string) => emailDomainAllowed(e, config.allowedEmailDomains),
+            isEmailAllowed: (e: string) => accountEmailAllowed(e, config),
           },
         }
       : { orgId: post.orgId, itemId: post.itemId, emails: aud.ok ? aud.emails : [] };
@@ -767,7 +767,7 @@ export function createSlackPosts(opts: SlackPostsOptions): SlackPosts {
               expectedOidcIssuer: activeOidcIssuer(config),
               members: aud.slackMembers,
               workspaceMembers: aud.workspaceMembers,
-              isEmailAllowed: (e: string) => emailDomainAllowed(e, config.allowedEmailDomains),
+              isEmailAllowed: (e: string) => accountEmailAllowed(e, config),
             },
           }
         : { orgId: post.orgId, itemId: post.itemId, emails: aud.ok ? aud.emails : [] };

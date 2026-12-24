@@ -12,7 +12,7 @@ import {
   readUpdateUpload,
 } from "@artifact-hub/core";
 import { z } from "zod";
-import { emailDomainAllowed } from "./auth.js";
+import { accountEmailAllowed } from "./auth.js";
 import { mediaTypeOf, readMultipart } from "./body.js";
 import { HttpError, invalid, tooLarge, unauthenticated } from "./errors.js";
 import { activeOidcIssuer } from "./oidc.js";
@@ -160,7 +160,7 @@ export async function publishUpload(ctx: ops.OpsContext, req: Request) {
       ...(ctx.config.authMode !== "cloudflare-access"
         ? { requireAgentTokensEnabled: { defaults: ctx.config.features } }
         : {}),
-      isEmailAllowed: (e) => emailDomainAllowed(e, ctx.config.allowedEmailDomains),
+      isEmailAllowed: (e) => accountEmailAllowed(e, ctx.config),
     };
     if (isUpdateUploadToken(token)) {
       const ticket = await readUpdateUpload(ctx.deps.db, token, uploadPolicy);
