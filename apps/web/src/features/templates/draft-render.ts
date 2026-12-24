@@ -213,7 +213,7 @@ export function renderPreview(fields: DraftFields) {
 // WebKit includes EXIF even on a fresh canvas. Keep the pixel data and
 // required palette/transparency chunks intact, including each chunk's CRC.
 // This function receives only the browser's own canvas output.
-function previewPixels(encoded: string) {
+export function previewPixels(encoded: string) {
   const png = atob(encoded);
   const header = png.slice(0, 8);
   const parts = [header];

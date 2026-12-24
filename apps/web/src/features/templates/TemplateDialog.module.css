@@ -12,6 +12,58 @@
 .content > * {
   min-width: 0;
 }
+.content[data-design="true"] {
+  width: min(1100px, calc(100vw - 124px));
+}
+.designFields {
+  display: grid;
+  gap: 12px;
+  max-height: min(48vh, 520px);
+  overflow: auto;
+  padding: 4px 8px 8px 2px;
+  border-block: 1px solid var(--bui-color-border-subtle);
+}
+.mapping {
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--bui-color-border-medium);
+  border-radius: 9px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+  gap: 10px;
+}
+.mapping legend {
+  font: var(--bui-typography-label-sm-medium-font);
+}
+.sourceText {
+  grid-column: 1 / -1;
+  color: var(--bui-color-text-secondary);
+  max-height: 5em;
+  overflow: auto;
+}
+.inspection {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.inspection input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0;
+  accent-color: var(--ah-accent);
+}
+.number select {
+  padding: 8px;
+  min-width: 0;
+  color: inherit;
+  background: var(--bui-color-background-primary-subtle);
+  border: 1px solid var(--bui-color-border-medium);
+  border-radius: 7px;
+}
 .content p,
 .content li {
   line-height: 1.5;
@@ -182,6 +234,13 @@
   color: var(--bui-color-text-primary);
 }
 @media (max-width: 590px) {
+  [role="dialog"]:has(.content[data-design="true"]) {
+    padding: 10px;
+    --bui-spacing-2-xl: 10px;
+  }
+  .content[data-design="true"] {
+    width: calc(100vw - 76px);
+  }
   .pair {
     grid-template-columns: minmax(0, 1fr);
   }

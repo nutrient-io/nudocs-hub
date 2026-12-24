@@ -6,7 +6,8 @@
   "description": "HTML artifact sandbox: render-mode choice, static-mode sanitiser, content-origin shim and the browser client that mounts it.",
   "exports": {
     ".": "./src/index.ts",
-    "./client": "./src/client.ts"
+    "./client": "./src/client.ts",
+    "./parse-html": "./src/parse-html.ts"
   },
   "scripts": {
     "test": "vitest run",

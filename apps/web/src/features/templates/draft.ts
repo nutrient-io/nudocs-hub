@@ -138,7 +138,7 @@ function plain(value: string, limit: number) {
   );
 }
 
-export function draftError(fields: DraftFields): string | null {
+export function draftError(fields: DraftFields, preserving = false): string | null {
   const { title, slug, creatorId, displayName, version, goal, exampleBrief, customization, inputs } = fields;
   if (!["table", "summary", "controls"].includes(fields.layout)) return "Choose a layout.";
   if (!plain(title, 100) || !heading.test(title))
@@ -165,6 +165,7 @@ export function draftError(fields: DraftFields): string | null {
     return "Add a goal, fictional brief and customization instructions. Use plain text without links, private details or system instructions.";
   if (codeLikeText.test(goal))
     return "Reword the question to avoid text that looks like code. Try removing quotes around names or writing ‘equals’ in words.";
+  if (preserving) return null;
   if (!Array.isArray(inputs) || inputs.length < 2 || inputs.length > 5)
     return "Use two to five example inputs.";
   const labels = new Set<string>();
@@ -182,7 +183,7 @@ export function draftError(fields: DraftFields): string | null {
 
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
-function metadata(fields: DraftFields, sha256: string) {
+function metadata(fields: DraftFields, sha256: string, preserving = false) {
   const { title, creatorId, slug, displayName, version, goal, exampleBrief, customization } = fields;
   const sliders = fields.layout === "controls";
   return {
@@ -206,26 +207,41 @@ function metadata(fields: DraftFields, sha256: string) {
       displayName,
       bio: "",
       portfolio: "",
-      releaseNotes: `Version ${version} with ${sliders ? "adjustable estimates" : "selectable options"} and a running total.`,
+      releaseNotes: preserving
+        ? `Version ${version} with a reviewed layout and fictional values.`
+        : `Version ${version} with ${sliders ? "adjustable estimates" : "selectable options"} and a running total.`,
       question: goal,
-      tryIt: sliders
-        ? "Adjust a slider, check the new total, then reset the example."
-        : "Turn off one option, check the total, then reset the example.",
+      tryIt: preserving
+        ? "Compare the example values with the question and try any included controls."
+        : sliders
+          ? "Adjust a slider, check the new total, then reset the example."
+          : "Turn off one option, check the total, then reset the example.",
     }),
   };
 }
 
-export async function buildTemplate(fields: DraftFields): Promise<TemplateFiles> {
-  const error = draftError(fields);
+export function publicValueError(value: string): string | null {
+  if (!plain(value, 300) || codeLikeText.test(value))
+    return "Use fictional plain text without private details, links or code.";
+  return null;
+}
+
+export async function buildTemplate(
+  fields: DraftFields,
+  design?: { html: string; png: string },
+): Promise<TemplateFiles> {
+  const error = draftError(fields, !!design);
   if (error) throw new Error(error);
   if (!globalThis.crypto?.subtle)
     throw new Error("Open Hub over HTTPS or on localhost to prepare a template.");
   const values = { ...fields };
-  const html = renderExample(fields);
-  const png = renderPreview(fields);
+  const html = design?.html ?? renderExample(fields);
+  const png = design?.png ?? renderPreview(fields);
+  if (new TextEncoder().encode(html).length > 2 * 1024 * 1024 || atob(png).length > 2 * 1024 * 1024)
+    throw new Error("This design exceeds the 2 MiB file limit. Simplify the layout or shorten the inputs.");
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(html));
   const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-  return { "template.html": html, ...metadata(values, sha256), "preview.png": png };
+  return { "template.html": html, ...metadata(values, sha256, !!design), "preview.png": png };
 }
 
 // Never reuse old markup, scripts, image data or hashes in a new submission.

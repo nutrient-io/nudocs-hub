@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test as browserTest, type Page } from "@playwright/test";
 import { OIDC_HUB_PORT } from "./env";
@@ -44,6 +44,11 @@ test("only the owner can start a template and cancellation leaves the selected v
   await page.getByRole("button", { name: "Publish as template" }).click();
   await expect(page.getByLabel("Template title")).toHaveValue("Field kit costs");
   await expect(page.getByTestId("template-dialog")).not.toContainText("Private cost");
+  await page.getByRole("button", { name: "Keep my design" }).click();
+  await expect(page.frameLocator('iframe[title="Source layout"]').getByText("Private cost")).toBeVisible();
+  await expect(page.frameLocator('iframe[title="Proposed template"]').getByText("Private cost")).toHaveCount(
+    0,
+  );
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.getByTestId("template-dialog")).toHaveCount(0);
   expect(await read("/versions")).toEqual(versions);
@@ -68,6 +73,69 @@ async function evidence(page: Page, name: string) {
   await page.screenshot({ path: join(out, `${name}.png`) });
 }
 
+function reviewActions(origin: string, admin: Page, unexpected: string[], slug: string) {
+  const open = async (p: Page, email: string) => {
+    const response = await p.request.post(`${origin}/api/dev/session`, {
+      headers: { Origin: origin, "X-Hub-Request": "1" },
+      data: { email },
+    });
+    expect(response.status()).toBe(200);
+    await p.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin === origin || ["blob:", "data:"].includes(url.protocol)) return route.continue();
+      unexpected.push(url.origin);
+      return route.abort();
+    });
+    await p.goto(origin);
+  };
+  const click = (p: Page, name: string) => p.getByRole("button", { name, exact: true }).click();
+  const previous = async (p: Page, label: string, review = false) => {
+    await p.reload();
+    await click(p, "Templates");
+    if (review) await click(p, "Review inbox");
+    await p
+      .getByRole("button", { name: new RegExp(`${slug}.*${label}`) })
+      .first()
+      .click();
+  };
+  const decide = async (status: string, reason: string, stage = "Pending review") => {
+    await previous(admin, stage, true);
+    await admin.getByText("Package digest", { exact: true }).click();
+    const digest = await admin.getByTestId("template-dialog").locator("code").textContent();
+    expect(digest).toMatch(/^[a-f0-9]{64}$/);
+    const checks =
+      status === "approved"
+        ? ["identity", "rights", "source", "instructions", "accessibility", "isolated-preview"]
+        : [];
+    await admin.getByLabel("Decision record (JSON)").fill(
+      JSON.stringify({
+        slug,
+        version: "1.0.0",
+        status,
+        reason,
+        digest,
+        reviewer: "fixture-reviewer",
+        checks,
+      }),
+    );
+    const response = admin.waitForResponse((r) => r.url().endsWith("/decision"), { timeout: 5000 });
+    await click(admin, "Record decision");
+    expect((await response).status()).toBe(200);
+    await expect(
+      admin.getByText(
+        status === "approved"
+          ? "Approved for handoff"
+          : status === "published"
+            ? "Published"
+            : "Changes requested",
+        { exact: true },
+      ),
+    ).toBeVisible();
+  };
+
+  return { open, click, previous, decide };
+}
+
 // The normal suite has no named reviewers. This Hub exists only for this test.
 browserTest(
   "a local file becomes an independent four-file review with a separate publication record",
@@ -80,64 +148,7 @@ browserTest(
     });
     const admin = await browser.newPage();
     const unexpected: string[] = [];
-    const open = async (p: Page, email: string) => {
-      const response = await p.request.post(`${origin}/api/dev/session`, {
-        headers: { Origin: origin, "X-Hub-Request": "1" },
-        data: { email },
-      });
-      expect(response.status()).toBe(200);
-      await p.route("**/*", (route) => {
-        const url = new URL(route.request().url());
-        if (url.origin === origin || ["blob:", "data:"].includes(url.protocol)) return route.continue();
-        unexpected.push(url.origin);
-        return route.abort();
-      });
-      await p.goto(origin);
-    };
-    const click = (p: Page, name: string) => p.getByRole("button", { name, exact: true }).click();
-    const previous = async (p: Page, label: string, review = false) => {
-      await p.reload();
-      await click(p, "Templates");
-      if (review) await click(p, "Review inbox");
-      await p
-        .getByRole("button", { name: new RegExp(`field-kit-costs.*${label}`) })
-        .first()
-        .click();
-    };
-    const decide = async (status: string, reason: string, stage = "Pending review") => {
-      await previous(admin, stage, true);
-      await admin.getByText("Package digest", { exact: true }).click();
-      const digest = await admin.getByTestId("template-dialog").locator("code").textContent();
-      expect(digest).toMatch(/^[a-f0-9]{64}$/);
-      const checks =
-        status === "approved"
-          ? ["identity", "rights", "source", "instructions", "accessibility", "isolated-preview"]
-          : [];
-      await admin.getByLabel("Decision record (JSON)").fill(
-        JSON.stringify({
-          slug: "field-kit-costs",
-          version: "1.0.0",
-          status,
-          reason,
-          digest,
-          reviewer: "fixture-reviewer",
-          checks,
-        }),
-      );
-      const response = admin.waitForResponse((r) => r.url().endsWith("/decision"), { timeout: 5000 });
-      await click(admin, "Record decision");
-      expect((await response).status()).toBe(200);
-      await expect(
-        admin.getByText(
-          status === "approved"
-            ? "Approved for handoff"
-            : status === "published"
-              ? "Published"
-              : "Changes requested",
-          { exact: true },
-        ),
-      ).toBeVisible();
-    };
+    const { open, click, previous, decide } = reviewActions(origin, admin, unexpected, "field-kit-costs");
     const submit = async () => {
       const button = page.getByRole("button", { name: "Submit for review" });
       await expect(button).toBeDisabled();
@@ -216,6 +227,184 @@ browserTest(
       await decide("published", "Fictional release rehearsal only.", "Approved for handoff");
       await previous(page, "Published");
       await expect(page.getByText("Published", { exact: true })).toBeVisible();
+      expect(unexpected).toEqual([]);
+    } finally {
+      await admin.close();
+      await hub.stop();
+    }
+  },
+);
+
+browserTest(
+  "preserved design compares two inert layouts and submits only the inspected replacement",
+  async ({ page, browserName, browser }) => {
+    const origin = `http://hub.localhost:${OIDC_HUB_PORT}`;
+    const hub = await startHubProcess({
+      port: OIDC_HUB_PORT,
+      env: { ADMIN_EMAILS: "reviewer@example.com", ALLOWED_EMAIL_DOMAINS: "example.com" },
+    });
+    const admin = await browser.newPage();
+    try {
+      const signIn = await page.request.post(`${origin}/api/dev/session`, {
+        headers: { Origin: origin, "X-Hub-Request": "1" },
+        data: { email: "creator@example.com" },
+      });
+      expect(signIn.status()).toBe(200);
+      const unexpected: string[] = [];
+      const { open, previous, decide } = reviewActions(origin, admin, unexpected, "studio-planning");
+      const posts: string[] = [];
+      page.on("pageerror", () => unexpected.push("page error"));
+      await page.route("**/*", (route) => {
+        const request = route.request();
+        const url = new URL(request.url());
+        if (request.method() === "POST") posts.push(request.postData() ?? "");
+        if (url.origin === origin || url.protocol === "data:" || url.protocol === "blob:")
+          return route.continue();
+        unexpected.push(url.hostname);
+        return route.abort();
+      });
+      await page.goto(origin);
+      const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
+      await click("Templates");
+      const sample = readFileSync(
+        new URL("../../../examples/template-conversion/workshop-capacity.html", import.meta.url),
+        "utf8",
+      )
+        .replace("Print studio", "Alder Press")
+        .replace(
+          "<head>",
+          '<head><meta name="author" content="CANARY_AUTHOR"><style>:root{--retained:73%}</style>',
+        )
+        .replace(
+          "<main>",
+          '<main><!-- CANARY_INTERNAL --><img src="https://private.invalid/CANARY_IMAGE"><script type="application/json">{"id":"CANARY_ID"}</script>',
+        );
+      await page
+        .getByLabel("Choose HTML file")
+        .setInputFiles({ name: "CANARY_FILENAME.html", mimeType: "text/html", buffer: Buffer.from(sample) });
+      await click("Keep my design");
+      const comparison = page.getByRole("region", { name: "Design comparison" });
+      const source = page.frameLocator('iframe[title="Source layout"]');
+      const proposed = page.frameLocator('iframe[title="Proposed template"]');
+      await expect(comparison.locator("iframe")).toHaveCount(2);
+      await expect(source.getByText("Alder Press")).toBeVisible();
+      await expect(proposed.locator("h1")).toHaveText("Compare two plans");
+      await expect(proposed.locator("script")).toHaveCount(0);
+      await expect(source.locator("script,img")).toHaveCount(0);
+      await expect(comparison.locator("iframe").first()).toHaveAttribute("sandbox", "");
+      await expect(page.getByText(/Custom JavaScript/)).toBeVisible();
+      await page.getByText(/Retained styles, geometry and limits/).click();
+      await expect(page.getByText(/--v1:73%/)).toBeVisible();
+      await page.getByLabel("Template title").fill("Studio planning");
+      await page.getByLabel("Gallery slug").fill("studio-planning");
+      await page.getByLabel("Creator ID").fill("print-team");
+      await page.getByLabel("Public credit").fill("Print Team");
+      await click("Review four files");
+      await expect(
+        page.getByText("Compare and confirm the design before reviewing the files."),
+      ).toBeVisible();
+      const inspected = page.getByLabel(/I compared/);
+      await inspected.check();
+      await page.getByLabel("Field 1 name", { exact: true }).fill("turnout");
+      await expect(inspected).not.toBeChecked();
+      await page.getByLabel("Field 1 value", { exact: true }).fill("65.0");
+      await page.getByLabel("Field 2 value", { exact: true }).fill("42");
+      await click("Fictional rebuild");
+      await click("Keep my design");
+      await expect(page.getByLabel("Field 1 name", { exact: true })).toHaveValue("turnout");
+      await expect(
+        page
+          .getByRole("group", { name: /· Readout$/ })
+          .first()
+          .getByLabel(/Field \d+ value/),
+      ).toHaveValue("65");
+      const values = [
+        "Studio Lab",
+        "Fictional data",
+        "Can we host both groups?",
+        "Try different estimates to see how full the studio will be.",
+        "Attendance",
+        "Morning",
+        "Afternoon",
+        "The white mark shows 80% capacity.",
+        "Compare scenarios",
+        "Morning guests",
+        "Afternoon guests",
+        "Planning assumptions",
+        "We have room for 100 guests per session.",
+      ];
+      const fields = page.getByRole("group", { name: /· Text$/ });
+      await expect(fields).toHaveCount(values.length);
+      for (const [index, value] of values.entries())
+        await fields
+          .nth(index)
+          .getByLabel(/Field \d+ value/)
+          .fill(value);
+      await expect(proposed.locator('rect[data-nd-width="turnout"]')).toHaveAttribute("width", "65");
+      await expect(source.locator("h1")).toHaveText("How full is the studio?");
+      await expect(proposed.locator("h1")).toHaveText("Can we host both groups?");
+      await inspected.check();
+      await click("Review four files");
+      await expect(page.getByRole("img", { name: /Starting values/ })).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await fits(page);
+      await evidence(page, `comparison-${browserName}`);
+      for (const width of [390, 320]) {
+        await page.setViewportSize({ width, height: 844 });
+        await fits(page);
+        await click("Source");
+        await expect(source.locator("h1")).toBeVisible();
+        await click("Template");
+        await expect(proposed.locator("h1")).toHaveText("Can we host both groups?");
+        await comparison.scrollIntoViewIfNeeded();
+        await page.evaluate(
+          () =>
+            new Promise<void>((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+            ),
+        );
+        await evidence(page, `comparison-${width}-${browserName}`);
+      }
+      expect(posts).toHaveLength(0);
+      await page.getByLabel(/I inspected/).check();
+      await page.getByLabel(/I can distribute/).check();
+      await click("Submit for review");
+      await expect(page.getByText("Pending review", { exact: true })).toBeVisible();
+      expect(posts).toHaveLength(1);
+      const sent = JSON.parse(posts[0] ?? "").files;
+      expect(JSON.stringify(sent)).not.toMatch(/CANARY|private\.invalid|Alder Press|How full is the studio/);
+      expect(sent["template.html"]).toContain('data-nd-input="turnout"');
+      expect(sent["template.html"]).toContain('data-nd-width="turnout" width="65"');
+      expect(sent["template.html"]).toContain("grid-template-columns:3fr 2fr");
+      expect(unexpected).toEqual([]);
+      if (process.env.TEMPLATE_TEST_OUTPUT) {
+        const path = join(process.env.TEMPLATE_TEST_OUTPUT, browserName, "studio-planning");
+        mkdirSync(path, { recursive: true });
+        for (const file of files)
+          writeFileSync(
+            join(path, file),
+            Buffer.from(sent[file], file === "preview.png" ? "base64" : "utf8"),
+          );
+      }
+      await open(admin, "reviewer@example.com");
+      await decide("changes-requested", "Adjust the morning count.");
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await previous(page, "Changes requested");
+      await click("Revise and resubmit");
+      await expect(page.getByLabel("Field 1 name", { exact: true })).toHaveValue("turnout");
+      await expect(source.locator("h1")).toHaveText("Can we host both groups?");
+      await page.getByLabel("Field 1 value", { exact: true }).fill("67");
+      await expect(proposed.locator('rect[data-nd-width="turnout"]')).toHaveAttribute("width", "67");
+      await inspected.check();
+      await click("Review four files");
+      await page.getByLabel(/I inspected/).check();
+      await page.getByLabel(/I can distribute/).check();
+      await click("Submit for review");
+      await expect(page.getByText("Pending review", { exact: true })).toBeVisible();
+      expect(posts).toHaveLength(2);
+      expect(JSON.parse(posts[1] ?? "").files["template.html"]).toContain(
+        'data-nd-width="turnout" width="67"',
+      );
       expect(unexpected).toEqual([]);
     } finally {
       await admin.close();

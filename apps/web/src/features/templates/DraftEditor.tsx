@@ -9,6 +9,8 @@ export function DraftEditor({
   resubmitting,
   onPreview,
   unchanged,
+  preserving = false,
+  designIssue,
   busy,
 }: {
   fields: DraftFields;
@@ -16,10 +18,12 @@ export function DraftEditor({
   resubmitting: boolean;
   onPreview: () => void;
   unchanged: boolean;
+  preserving?: boolean;
+  designIssue?: string | null;
   busy: boolean;
 }) {
   const [tried, setTried] = useState(false);
-  const error = draftError(fields);
+  const error = draftError(fields, preserving) || designIssue;
   const edit = (patch: Partial<DraftFields>) => change({ ...fields, ...patch });
   const field = (
     key: Exclude<keyof DraftFields, "inputs" | "layout">,
@@ -45,67 +49,69 @@ export function DraftEditor({
         {field("displayName", "Public credit", 64, "Studio name")}
       </div>
       {field("goal", "Question to answer", 2000)}
-      <fieldset className={styles.editor} disabled={busy}>
-        <legend>Fictional inputs</legend>
-        <div className={styles.options}>
-          {(["table", "controls", "summary"] as const).map((layout) => (
-            <button
-              key={layout}
-              type="button"
-              onClick={() => edit({ layout })}
-              aria-pressed={fields.layout === layout}
-            >
-              {{ table: "Table", controls: "Controls", summary: "Summary" }[layout]}
-            </button>
-          ))}
-        </div>
-        {fields.inputs.map((row, i) => {
-          const update = (patch: Partial<typeof row>) =>
-            edit({
-              inputs: fields.inputs.map((other, index) => (index === i ? { ...row, ...patch } : other)),
-            });
-          const slot = `Input ${i + 1}`;
-          return (
-            <div className={styles.row} key={slot}>
-              <TextInput
-                label={slot}
-                value={row.label}
-                autoComplete="off"
-                onChange={(label) => update({ label: label.slice(0, 40) })}
-              />
-              <label className={styles.number}>
-                Value
-                <input
-                  aria-label={`${slot} value`}
-                  type="number"
-                  min={0}
-                  max={1000}
-                  step={1}
-                  value={Number.isNaN(row.value) ? "" : row.value}
-                  onChange={(event) => update({ value: event.target.valueAsNumber })}
+      {!preserving && (
+        <fieldset className={styles.editor} disabled={busy}>
+          <legend>Fictional inputs</legend>
+          <div className={styles.options}>
+            {(["table", "controls", "summary"] as const).map((layout) => (
+              <button
+                key={layout}
+                type="button"
+                onClick={() => edit({ layout })}
+                aria-pressed={fields.layout === layout}
+              >
+                {{ table: "Table", controls: "Controls", summary: "Summary" }[layout]}
+              </button>
+            ))}
+          </div>
+          {fields.inputs.map((row, i) => {
+            const update = (patch: Partial<typeof row>) =>
+              edit({
+                inputs: fields.inputs.map((other, index) => (index === i ? { ...row, ...patch } : other)),
+              });
+            const slot = `Input ${i + 1}`;
+            return (
+              <div className={styles.row} key={slot}>
+                <TextInput
+                  label={slot}
+                  value={row.label}
+                  autoComplete="off"
+                  onChange={(label) => update({ label: label.slice(0, 40) })}
                 />
-              </label>
-              <ActionButton
-                label="Remove"
-                size="sm"
-                variant="tertiary"
-                aria-label={`Remove ${slot}`}
-                isDisabled={fields.inputs.length <= 2}
-                onPress={() => edit({ inputs: fields.inputs.filter((_, index) => i !== index) })}
-              />
-            </div>
-          );
-        })}
-        <div className={styles.actions}>
-          <ActionButton
-            size="sm"
-            label="Add input"
-            isDisabled={fields.inputs.length >= 5}
-            onPress={() => edit({ inputs: [...fields.inputs, { label: "", value: 0 }] })}
-          />
-          <span>Use two to five whole numbers from 0 to 1,000.</span>
-        </div>
-      </fieldset>
+                <label className={styles.number}>
+                  Value
+                  <input
+                    aria-label={`${slot} value`}
+                    type="number"
+                    min={0}
+                    max={1000}
+                    step={1}
+                    value={Number.isNaN(row.value) ? "" : row.value}
+                    onChange={(event) => update({ value: event.target.valueAsNumber })}
+                  />
+                </label>
+                <ActionButton
+                  label="Remove"
+                  size="sm"
+                  variant="tertiary"
+                  aria-label={`Remove ${slot}`}
+                  isDisabled={fields.inputs.length <= 2}
+                  onPress={() => edit({ inputs: fields.inputs.filter((_, index) => i !== index) })}
+                />
+              </div>
+            );
+          })}
+          <div className={styles.actions}>
+            <ActionButton
+              size="sm"
+              label="Add input"
+              isDisabled={fields.inputs.length >= 5}
+              onPress={() => edit({ inputs: [...fields.inputs, { label: "", value: 0 }] })}
+            />
+            <span>Use two to five whole numbers from 0 to 1,000.</span>
+          </div>
+        </fieldset>
+      )}
       {field("exampleBrief", "Example brief", 2000)}
       {field("customization", "Customization instructions", 2000)}
       {field("version", "Release version", 32)}

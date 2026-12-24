@@ -5,13 +5,21 @@ import { api, getSessionGeneration } from "../../app/api";
 import { useSignedIn } from "../../app/session";
 import { ModalShell } from "../../components/ModalShell";
 import { ActionButton } from "../../components/ui";
+import { DesignFields } from "./DesignFields";
 import { DraftEditor } from "./DraftEditor";
+import type { Design, Variable } from "./design";
 import { buildTemplate, createDraft, type DraftFields, restoreDraft, type TemplateFiles } from "./draft";
 import { type Detail, type Source, type Submission, templateQueue } from "./queue";
 import styles from "./TemplateDialog.module.css";
 import { PackageFiles } from "./TemplateFiles";
 
 type Draft = {
+  sourceHtml?: string;
+  design?: Design;
+  previousValues?: Variable[];
+  inspected?: boolean;
+  alternate?: DraftFields;
+  savedDesign?: Design;
   fields: DraftFields;
   excluded?: ReturnType<typeof createDraft>["excluded"];
   previous?: Submission;
@@ -61,6 +69,7 @@ function Summary({ item }: { item: Submission }) {
 
 function Changes({ draft }: { draft: Draft }) {
   const { previous, excluded, fields, original } = draft;
+  if (draft.design && !previous) return null;
   if (previous && original) {
     const labels = {
       title: "Title",
@@ -78,6 +87,17 @@ function Changes({ draft }: { draft: Draft }) {
     );
     const formatInput = (row: DraftFields["inputs"][number] | undefined) =>
       row ? `${row.label} · ${row.value}` : "None";
+    if (draft.design && draft.previousValues) {
+      const description = (all: Variable[], v: Variable) =>
+        `${v.name} · ${v.linked === undefined ? v.value : all[v.linked]?.name}`;
+      for (const [index, variable] of draft.design.variables.entries()) {
+        const prior = draft.previousValues[index];
+        if (!prior) continue;
+        const before = description(draft.previousValues, prior);
+        const after = description(draft.design.variables, variable);
+        if (before !== after) changes.push({ key: `Field ${index + 1}`, before, after });
+      }
+    }
     for (let i = 0; i < Math.max(fields.inputs.length, original.inputs.length); i++) {
       const before = formatInput(original.inputs[i]);
       const after = formatInput(fields.inputs[i]);
@@ -215,7 +235,8 @@ export function TemplateDialog({ source, onClose }: { source?: Source; onClose: 
     void queue
       .source(item, version, controller.signal)
       .then(({ html }) => {
-        if (!controller.signal.aborted) setScreen({ kind: "edit", draft: createDraft(html) });
+        if (!controller.signal.aborted)
+          setScreen({ kind: "edit", draft: { ...createDraft(html), sourceHtml: html } });
       })
       .catch((err) => {
         if (!controller.signal.aborted) setError(errorMessage(err));
@@ -261,12 +282,15 @@ export function TemplateDialog({ source, onClose }: { source?: Source; onClose: 
     <ModalShell
       isOpen
       title={titles[screen.kind]}
-      size="lg"
+      size={(screen.kind === "edit" || screen.kind === "preview") && screen.draft.design ? "content" : "lg"}
       onClose={onClose}
       isDismissable={!busy}
       data-testid="template-dialog"
     >
-      <div className={styles.content}>
+      <div
+        className={styles.content}
+        data-design={(screen.kind === "edit" || screen.kind === "preview") && !!screen.draft.design}
+      >
         <h3 className={styles.phase} tabIndex={-1} ref={heading}>
           {
             {
@@ -285,8 +309,8 @@ export function TemplateDialog({ source, onClose }: { source?: Source; onClose: 
               <section className={styles.summary}>
                 <strong>Start with an HTML file</strong>
                 <p>
-                  Build a fictional example from a file you control. The original stays on this device.
-                  Closing the draft discards your edits.
+                  Keep a supported design or rebuild a fictional example from a file you control. The original
+                  stays on this device. Closing the draft discards your edits.
                 </p>
                 <input
                   aria-label="Choose HTML file"
@@ -303,7 +327,7 @@ export function TemplateDialog({ source, onClose }: { source?: Source; onClose: 
                         const html = await file.text();
                         if (!/<[a-z][^>]*>/i.test(html))
                           throw new Error("This file does not look like HTML.");
-                        return { kind: "edit", draft: createDraft(html) };
+                        return { kind: "edit", draft: { ...createDraft(html), sourceHtml: html } };
                       });
                   }}
                 />
@@ -345,14 +369,104 @@ export function TemplateDialog({ source, onClose }: { source?: Source; onClose: 
         ) : null}
         {screen.kind === "edit" ? (
           <>
+            {screen.draft.sourceHtml && (
+              <div className={styles.options}>
+                <button
+                  type="button"
+                  aria-pressed={!screen.draft.design}
+                  disabled={busy}
+                  onClick={() => {
+                    if (screen.draft.design) {
+                      const { alternate, fields, ...rest } = screen.draft;
+                      setScreen({
+                        kind: "edit",
+                        draft: {
+                          ...rest,
+                          savedDesign: screen.draft.design,
+                          alternate: fields,
+                          design: undefined,
+                          fields: alternate ?? createDraft(rest.sourceHtml ?? "").fields,
+                          inspected: false,
+                        },
+                      });
+                      setError("");
+                    }
+                  }}
+                >
+                  Fictional rebuild
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={!!screen.draft.design}
+                  disabled={busy}
+                  onClick={() => {
+                    if (!screen.draft.design)
+                      void run(async () => {
+                        const { convertDesign, createDesignFields } = await import("./design");
+                        const design =
+                          screen.draft.savedDesign ?? convertDesign(screen.draft.sourceHtml ?? "");
+                        const { creatorId, displayName } = screen.draft.fields;
+                        return {
+                          kind: "edit",
+                          draft: {
+                            ...screen.draft,
+                            design,
+                            alternate: screen.draft.fields,
+                            savedDesign: undefined,
+                            fields: screen.draft.alternate ?? {
+                              ...createDesignFields(),
+                              creatorId,
+                              displayName,
+                            },
+                            inspected: false,
+                          },
+                        };
+                      });
+                  }}
+                >
+                  Keep my design
+                </button>
+              </div>
+            )}
             <Changes draft={screen.draft} />
+            {screen.draft.design && (
+              <DesignFields
+                design={screen.draft.design}
+                busy={busy}
+                title={screen.draft.fields.title}
+                change={(variables) => {
+                  if (screen.draft.design)
+                    setScreen({
+                      ...screen,
+                      draft: {
+                        ...screen.draft,
+                        design: { ...screen.draft.design, variables },
+                        inspected: false,
+                      },
+                    });
+                  setError("");
+                }}
+                reviewed={screen.draft.inspected}
+                confirm={(inspected) => setScreen({ ...screen, draft: { ...screen.draft, inspected } })}
+              />
+            )}
             <DraftEditor
               fields={screen.draft.fields}
+              preserving={!!screen.draft.design}
+              designIssue={
+                screen.draft.design
+                  ? screen.draft.design.validate(screen.draft.design.variables) ||
+                    (!screen.draft.inspected
+                      ? "Compare and confirm the design before reviewing the files."
+                      : null)
+                  : null
+              }
               busy={busy}
               resubmitting={!!screen.draft.previous}
               unchanged={
                 !!screen.draft.original &&
-                JSON.stringify(screen.draft.original) === JSON.stringify(screen.draft.fields)
+                JSON.stringify(screen.draft.original) === JSON.stringify(screen.draft.fields) &&
+                JSON.stringify(screen.draft.previousValues) === JSON.stringify(screen.draft.design?.variables)
               }
               change={(fields) => {
                 setError("");
@@ -362,7 +476,9 @@ export function TemplateDialog({ source, onClose }: { source?: Source; onClose: 
                 void run(async () => ({
                   kind: "preview",
                   draft: screen.draft,
-                  files: await buildTemplate(screen.draft.fields),
+                  files: screen.draft.design
+                    ? await (await import("./design")).packageDesign(screen.draft.design, screen.draft.fields)
+                    : await buildTemplate(screen.draft.fields),
                 }))
               }
             />
@@ -371,6 +487,9 @@ export function TemplateDialog({ source, onClose }: { source?: Source; onClose: 
         {screen.kind === "preview" ? (
           <>
             <Changes draft={screen.draft} />
+            {screen.draft.design && (
+              <DesignFields design={screen.draft.design} title={screen.draft.fields.title} busy={busy} />
+            )}
             <p>
               <strong>{screen.draft.fields.title}</strong> · v{screen.draft.fields.version} ·{" "}
               {screen.draft.fields.displayName} · Apache 2.0
@@ -414,10 +533,17 @@ export function TemplateDialog({ source, onClose }: { source?: Source; onClose: 
                 isDisabled={busy}
                 onPress={() =>
                   void run(async () => {
-                    const original = restoreDraft(screen.detail.files);
+                    const preserved = (await import("./design")).reopenDesign(screen.detail.files);
+                    const original = preserved?.fields ?? restoreDraft(screen.detail.files);
                     return {
                       kind: "edit",
-                      draft: { previous: screen.detail.submission, fields: original, original },
+                      draft: {
+                        previous: screen.detail.submission,
+                        fields: original,
+                        original,
+                        design: preserved?.design,
+                        previousValues: preserved?.design.variables,
+                      },
                     };
                   })
                 }
