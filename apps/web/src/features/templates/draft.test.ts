@@ -46,7 +46,7 @@ describe("private source to public template draft", () => {
       '<meta name="author" content="CANARY_METADATA">',
       "<style>div{background:url(CANARY_CSS)}</style>",
       '<script type="application/json">{"example":"CANARY_JSON"}</script>',
-      '<script>throw new Error("CANARY_SCRIPT")</script>',
+      '<ScRiPt>throw new Error("CANARY_SCRIPT")</ScRiPt>',
       '<a href="https://example.invalid/CANARY_LINK">CANARY_TEXT</a>',
       '<img src="CANARY_IMAGE" onerror="CANARY_HANDLER()">',
       '<input value="CANARY_VALUE">',
@@ -60,7 +60,8 @@ describe("private source to public template draft", () => {
     const drawn = recordingCanvas();
     const files = await buildTemplate({ ...draft.fields, ...author });
     expect(JSON.stringify([draft, files, drawn.mock.calls])).not.toMatch(/CANARY|9377821|example\.invalid/);
-    expect(files["template.html"].match(/<script>/g)).toHaveLength(1);
+    expect(files["template.html"].match(/<script\b/gi)).toHaveLength(1);
+    expect(files["template.html"]).toContain("<script>");
     expect(files["template.html"]).not.toMatch(/<iframe|<img|\shref=|\ssrc=|fetch\(/i);
   });
 
