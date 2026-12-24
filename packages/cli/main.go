@@ -39,7 +39,9 @@ func main() {
 		terminal:       term.IsTerminal(int(os.Stdout.Fd())),
 		stderrTerminal: term.IsTerminal(int(os.Stderr.Fd())),
 	}
-	os.Exit(c.run(os.Args[1:]))
+	code := c.run(os.Args[1:])
+	cleanupCloudRuntime()
+	os.Exit(code)
 }
 
 type usageError string
@@ -93,6 +95,11 @@ func (c *cli) run(args []string) int {
 		c.out("hub %s\n", version)
 	default:
 		command, exists := commands[args[0]]
+		management := slices.Contains([]string{"up", "stop", "doctor", "profile", "deploy", "backup-tools", "fly", "vercel", "cloudflare"}, args[0])
+		if isFlyShortcut(args[0]) {
+			management, exists = true, true
+			command = func(c *cli, rest []string) error { return c.flyDispatch(append([]string{args[0]}, rest...), true) }
+		}
 		if !exists {
 			c.note("hub: unknown command '%s'; see nhub --help\n", args[0])
 			return 2
@@ -107,7 +114,7 @@ func (c *cli) run(args []string) int {
 		)
 		// Local lifecycle commands do not use the logged-in Hub or its updater.
 		// The final stderr line of wait is reserved for its cursor.
-		if args[0] != "self-update" && args[0] != "wait" && args[0] != "up" && args[0] != "stop" && args[0] != "doctor" {
+		if args[0] != "self-update" && args[0] != "wait" && !management {
 			var checkCtx context.Context
 			checkCtx, cancelCheck = context.WithCancel(context.Background())
 			defer cancelCheck()
@@ -148,9 +155,15 @@ func (c *cli) run(args []string) int {
 }
 
 var commands = map[string]func(*cli, []string) error{
-	"up": localCommand("up"), "doctor": localCommand("doctor"), "stop": localCommand("stop"),
-	"self-update": (*cli).selfUpdate,
-	"login":       (*cli).login, "whoami": (*cli).whoami, "logout": (*cli).logout,
+	"up": localCommand("up"), "doctor": (*cli).routeDoctor, "stop": localCommand("stop"),
+	"profile":      (*cli).profile,
+	"fly":          (*cli).fly,
+	"cloudflare":   (*cli).cloudflare,
+	"vercel":       (*cli).vercel,
+	"deploy":       (*cli).deploy,
+	"backup-tools": (*cli).backupTools,
+	"self-update":  (*cli).selfUpdate,
+	"login":        (*cli).login, "whoami": (*cli).whoami, "logout": (*cli).logout,
 	"publish": (*cli).publish, "update": (*cli).update, "rename": (*cli).rename, "get": (*cli).get,
 	"download": (*cli).download, "list": (*cli).list, "search": (*cli).search,
 	"share": (*cli).share, "slack-post": (*cli).slackPost,

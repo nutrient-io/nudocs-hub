@@ -21,7 +21,7 @@ import {
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { createRemoteJWKSet, type JWTVerifyGetKey, jwtVerify } from "jose";
-import { assertSameSiteRequest, emailDomainAllowed } from "./auth.js";
+import { accountEmailAllowed, assertSameSiteRequest } from "./auth.js";
 import type { Config } from "./config.js";
 import { HttpError } from "./errors.js";
 
@@ -1496,12 +1496,7 @@ export function oidcRoutes(opts: OidcRoutesOptions): Hono {
       }
     }
 
-    if (
-      !email ||
-      !verifiedIssuer ||
-      !verifiedSubject ||
-      !emailDomainAllowed(email, config.allowedEmailDomains)
-    ) {
+    if (!email || !verifiedIssuer || !verifiedSubject || !accountEmailAllowed(email, config)) {
       if (verifiedIssuer && verifiedSubject && email) {
         const org = await ensureOrg(db, { name: config.orgName });
         await recordOidcSubjectDisallowedResult(db, {
@@ -1518,7 +1513,9 @@ export function oidcRoutes(opts: OidcRoutesOptions): Hono {
         c,
         403,
         "Account not permitted",
-        "Your email domain is not allowed to sign in to this hub.",
+        config.managedFly
+          ? "Your GitHub account is not allowed to sign in to this hub."
+          : "Your email domain is not allowed to sign in to this hub.",
       );
     }
 

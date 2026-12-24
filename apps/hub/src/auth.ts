@@ -47,9 +47,14 @@ export type AuthContext =
 
 export type AuthEnv = { Variables: { auth: AuthContext } };
 
-/** True only if `email` has exactly one `@` and its domain is allowed (or `allowed` is `["*"]`). */
-export function emailDomainAllowed(email: string, allowed: readonly string[]): boolean {
+/** Recheck the current deployment policy on login, sessions, delegated tokens and grant changes. */
+export function accountEmailAllowed(
+  email: string,
+  config: Pick<Config, "allowedEmailDomains" | "managedFly">,
+): boolean {
   const normalized = email.trim().toLowerCase();
+  const allowed = config.allowedEmailDomains;
+  if (config.managedFly && !config.managedFly.allowedEmails.includes(normalized)) return false;
   const at = normalized.indexOf("@");
   if (at <= 0 || at !== normalized.lastIndexOf("@") || /\s/.test(normalized)) return false;
   const domain = normalized.slice(at + 1);
@@ -175,7 +180,7 @@ export function createAuthenticator(opts: AuthOptions): Authenticator {
     email: string,
     via: V,
   ): Promise<AuthContext & { via: V }> {
-    if (!emailDomainAllowed(email, config.allowedEmailDomains)) throw denied(`${via}:email_domain`);
+    if (!accountEmailAllowed(email, config)) throw denied(`${via}:email_domain`);
     const org = await orgId();
     const { user } = await signInUser(db, { orgId: org, email });
     return { via, principal: { kind: "user", userId: user.id }, user, orgId: org };
@@ -300,7 +305,7 @@ export function createAuthenticator(opts: AuthOptions): Authenticator {
           expectedOrgId: org,
           expectedResource: cli ? "cli" : "mcp",
           expectedOidcIssuer: activeOidcIssuer(config),
-          isEmailAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains),
+          isEmailAllowed: (e) => accountEmailAllowed(e, config),
         });
         if (!resolved) {
           return agentUnauthorized(c, "agent_oidc:invalid_token", cli);
@@ -331,7 +336,7 @@ export function createAuthenticator(opts: AuthOptions): Authenticator {
             user.oidcIssuer !== expectedIssuer ||
             !user.oidcSub ||
             (parsed.gen ?? 0) !== user.sessionGeneration ||
-            !emailDomainAllowed(user.email, config.allowedEmailDomains)
+            !accountEmailAllowed(user.email, config)
           ) {
             throw denied("oidc:unknown_user");
           }
@@ -384,7 +389,7 @@ export function createAuthenticator(opts: AuthOptions): Authenticator {
           const resolved = await resolveAgentToken(db, rawBearer, {
             expectedOrgId: org,
             expectedResource: cli ? "cli" : "mcp",
-            isEmailAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains),
+            isEmailAllowed: (e) => accountEmailAllowed(e, config),
           });
           if (!resolved) return agentUnauthorized(c, "agent_dev:invalid_token", cli);
           auth = { via: "agent", principal: resolved };

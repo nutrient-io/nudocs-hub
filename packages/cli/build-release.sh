@@ -8,6 +8,7 @@ if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; th
 fi
 
 cd "$(dirname "$0")"
+NHUB_BUILD_VERSION="$version" bash build-cloud-assets.sh
 mkdir -p dist
 
 assets=()
@@ -19,7 +20,7 @@ for os in linux darwin windows; do
     fi
     binary="nudocs-hub-$os-$arch$ext"
     compat="hub-$os-$arch$ext"
-    CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
+    CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -tags cloudassets \
       -ldflags "-s -w -X main.version=$version" -o "dist/$binary" .
     cp "dist/$binary" "dist/$compat"
     assets+=("$binary" "$compat")
@@ -42,6 +43,7 @@ modules=$(go version -m "${assets[@]}" | awk '$1 == "dep" { print $2, $3 }' | LC
     printf '\n%s %s\n\n' "$module" "$revision"
     cat "$dir/LICENSE"
   done <<< "$modules"
+  cat ../cloudassets/third-party-notices.txt
 } > THIRD-PARTY-NOTICES.txt
 
 # The installer, self-updater and bucket publisher expect a binary-only inventory.

@@ -22,7 +22,7 @@ import {
 } from "@artifact-hub/core";
 import { type Context, Hono } from "hono";
 import { getCookie } from "hono/cookie";
-import { DEV_COOKIE, emailDomainAllowed } from "./auth.js";
+import { accountEmailAllowed, DEV_COOKIE } from "./auth.js";
 import { readBodyLimited } from "./body.js";
 import { type Config, isOrgAdmin } from "./config.js";
 import {
@@ -331,7 +331,7 @@ export function oauthBrokerRoutes(opts: OAuthBrokerOptions): Hono {
         user.oidcIssuer !== expectedIssuer ||
         !user.oidcSub ||
         (session.gen ?? 0) !== user.sessionGeneration ||
-        !emailDomainAllowed(user.email, config.allowedEmailDomains)
+        !accountEmailAllowed(user.email, config)
       ) {
         return null;
       }
@@ -346,7 +346,7 @@ export function oauthBrokerRoutes(opts: OAuthBrokerOptions): Hono {
     if (config.authMode === "dev") {
       email = c.req.header("x-dev-user") ?? getCookie(c, DEV_COOKIE) ?? null;
     }
-    if (!email || !emailDomainAllowed(email, config.allowedEmailDomains)) return null;
+    if (!email || !accountEmailAllowed(email, config)) return null;
     const org = await ensureOrg(db, { name: config.orgName });
     const { user } = await signInUser(db, { orgId: org.id, email });
     return {
@@ -945,7 +945,7 @@ export function oauthBrokerRoutes(opts: OAuthBrokerOptions): Hono {
         user: { kind: "user", userId: payload.userId },
         expectedOrgId: configuredOrg.id,
         expectedSessionGen: payload.sessionGen,
-        isEmailAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains),
+        isEmailAllowed: (e) => accountEmailAllowed(e, config),
         isAdminAllowed: (e) => isOrgAdmin(config, e),
         requireAgentTokensEnabled: { defaults: config.features },
         input: {

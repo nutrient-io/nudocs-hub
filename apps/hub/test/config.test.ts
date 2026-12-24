@@ -1,12 +1,4 @@
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { FsBlobStore } from "@artifact-hub/core";
@@ -364,9 +356,9 @@ describe("config: blob driver", () => {
     expect(loadConfig(baseEnv({ ...PROD, BLOB_DRIVER: "fs" })).blobDriver).toBe("fs");
   });
 
-  it("BLOB_DRIVER must be fs, s3, or storage2", () => {
+  it("BLOB_DRIVER accepts only supported providers", () => {
     expect(errorOf(baseEnv({ BLOB_DRIVER: "disk" })).message).toContain(
-      "BLOB_DRIVER must be fs, s3, or storage2",
+      "BLOB_DRIVER must be fs, s3, storage2, vercel or r2",
     );
   });
 

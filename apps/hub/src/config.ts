@@ -112,6 +112,35 @@ const MiB = 1024 * 1024;
 
 // A DNS name: labels of letters, digits and hyphens, at least one dot, no leading dot or @.
 const DOMAIN = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+const MANAGED_ORIGIN = /^https:\/\/nhub-([0-9a-f]{24})\.fly\.dev$/;
+const MANAGED_VERCEL_ORIGIN = /^https:\/\/nhub-([0-9a-f]{24})\.vercel\.app$/;
+// The provider prefix, account, installation, separator and ULID must fit in one 63-character DNS label.
+const MANAGED_CLOUDFLARE_ORIGIN =
+  /^https:\/\/nhub-([0-9a-f]{24})\.([a-z0-9](?:[a-z0-9-]{0,9}[a-z0-9])?)\.workers\.dev$/;
+const MANAGED_TEMPLATE = "https://{label}.avelyn.app";
+const MANAGED_ITEM = /^[0-7][0-9a-hjkmnp-tv-z]{25}$/;
+
+/** The managed Worker binds each installation's shim to its exact parent origin. */
+export function itemContentOrigin(config: Config, itemId: string): string {
+  if (!config.managedFly) return contentOriginFor(config.contentOriginTemplate, itemId);
+  const id = itemId.toLowerCase();
+  if (!MANAGED_ITEM.test(id)) throw new Error("Managed rendering requires a canonical ULID");
+  // The generic label builder removes hyphens, which would alias distinct Workers accounts.
+  if (config.blobDriver === "r2")
+    return MANAGED_TEMPLATE.replace("{label}", config.managedFly.labelPrefix + id);
+  return contentOriginFor(config.contentOriginTemplate, config.managedFly.labelPrefix + id);
+}
+
+export function managedContentHostAllowed(config: Config, host: string): boolean {
+  if (!config.managedFly) return true;
+  const prefix = config.managedFly.labelPrefix;
+  const suffix = `.${config.contentHostSuffix}`;
+  return (
+    host.startsWith(prefix) &&
+    host.endsWith(suffix) &&
+    MANAGED_ITEM.test(host.slice(prefix.length, -suffix.length))
+  );
+}
 
 /**
  * Default CSP `connect-src` sources for Nutrient DWS Document Engine when `DWS_API_KEY` is set
@@ -656,7 +685,11 @@ const schema = z.object({
   // artifact); defaults to fs elsewhere. See crossFieldIssues.
   BLOB_DRIVER: z.preprocess(
     emptyToUndefined,
-    z.enum(["fs", "s3", "storage2"], { error: "BLOB_DRIVER must be fs, s3, or storage2" }).optional(),
+    z
+      .enum(["fs", "s3", "storage2", "vercel", "r2"], {
+        error: "BLOB_DRIVER must be fs, s3, storage2, vercel or r2",
+      })
+      .optional(),
   ),
   BLOB_ROOT: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
   // Optional container volume root (set by docker-compose.selfhost.yml) so BLOB_ROOT cannot point outside persistent storage.
@@ -678,6 +711,21 @@ const schema = z.object({
     .enum(["0", "1"], { error: "ALLOW_CUSTOMER_DATA_CLASS must be 0 or 1" })
     .default("0"),
   APP_ORIGIN: urlOrigin("APP_ORIGIN"),
+  ALLOW_DIRECT_FLY_ORIGIN: z.enum(["0", "1"]).default("0"),
+  MANAGED_FLY_RENDERER: z.enum(["0", "1"]).default("0"),
+  MANAGED_VERCEL_RENDERER: z.enum(["0", "1"]).default("0"),
+  MANAGED_CLOUDFLARE_RENDERER: z.enum(["0", "1"]).default("0"),
+  GITHUB_ALLOWED_EMAILS: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .transform((s) => s.split(",").map((e) => e.trim().toLowerCase()))
+      .refine(
+        (emails) => emails.every((e) => !e.includes("*") && z.email().safeParse(e).success),
+        "GITHUB_ALLOWED_EMAILS must list exact email addresses",
+      )
+      .optional(),
+  ),
   AUTH_MODE: z.enum(["cloudflare-access", "oidc", "dev"]),
   CF_ACCESS_ISSUER: z.preprocess(emptyToUndefined, urlOrigin("CF_ACCESS_ISSUER").optional()),
   CF_ACCESS_AUD: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
@@ -1016,10 +1064,79 @@ type Issue = { path: keyof Fields; message: string };
 function crossFieldIssues(
   c: Partial<Fields>,
   resolvePhysical: (targetPath: string) => string | null,
-): { issues: Issue[]; validatedPhysicalBlobRoot: string | null } {
+  raw: { APP_ORIGIN: string | undefined; CONTENT_ORIGIN_TEMPLATE: string | undefined },
+): { issues: Issue[]; validatedPhysicalBlobRoot: string | null; managedFly: Config["managedFly"] } {
   const issues: Issue[] = [];
   let validatedPhysicalBlobRoot: string | null = null;
   const production = c.NODE_ENV === "production";
+  let managedFly: Config["managedFly"] = null;
+  const rawAppOrigin = raw.APP_ORIGIN;
+  const vercel = c.MANAGED_VERCEL_RENDERER === "1";
+  const worker = c.MANAGED_CLOUDFLARE_RENDERER === "1";
+  if (c.MANAGED_FLY_RENDERER === "1" || vercel || worker) {
+    const pattern = worker ? MANAGED_CLOUDFLARE_ORIGIN : vercel ? MANAGED_VERCEL_ORIGIN : MANAGED_ORIGIN;
+    const match = pattern.exec(rawAppOrigin ?? "");
+    const install = match?.[1];
+    if (
+      !production ||
+      c.AUTH_MODE !== "oidc" ||
+      c.OIDC_PROVIDER !== "github" ||
+      (worker && vercel) ||
+      (vercel || worker
+        ? c.MANAGED_FLY_RENDERER !== "0" || c.ALLOW_DIRECT_FLY_ORIGIN !== "0"
+        : c.ALLOW_DIRECT_FLY_ORIGIN !== "1") ||
+      !install ||
+      raw.CONTENT_ORIGIN_TEMPLATE !== MANAGED_TEMPLATE
+    ) {
+      issues.push({
+        path: worker
+          ? "MANAGED_CLOUDFLARE_RENDERER"
+          : vercel
+            ? "MANAGED_VERCEL_RENDERER"
+            : "MANAGED_FLY_RENDERER",
+        message: worker
+          ? "requires production GitHub sign-in, an exact managed Workers URL and the managed content template"
+          : vercel
+            ? "requires production GitHub sign-in, the exact managed Vercel URL and the managed content template"
+            : "requires direct production GitHub sign-in, an exact managed Fly URL and the managed content template",
+      });
+    }
+    const allowed = c.GITHUB_ALLOWED_EMAILS;
+    const domains = c.ALLOWED_EMAIL_DOMAINS;
+    if (
+      !allowed?.length ||
+      !domains ||
+      domains.includes("*") ||
+      !allowed.every((e) => domains.includes(e.slice(e.lastIndexOf("@") + 1))) ||
+      !c.ADMIN_EMAILS?.length ||
+      !c.ADMIN_EMAILS.every((e) => allowed.includes(e))
+    ) {
+      issues.push({
+        path: "GITHUB_ALLOWED_EMAILS",
+        message:
+          "requires exact users from explicit ALLOWED_EMAIL_DOMAINS including all ADMIN_EMAILS and at least one admin",
+      });
+    } else if (install) {
+      // Keep the original renderer origins immutable. This generation
+      // serves the updated static comment helper with its own CSP hash.
+      const provider = worker ? `x${match?.[2]}` : vercel ? "u" : "y";
+      managedFly = { labelPrefix: `${provider}${install}i`, allowedEmails: allowed };
+    }
+  } else if (c.GITHUB_ALLOWED_EMAILS) {
+    issues.push({ path: "GITHUB_ALLOWED_EMAILS", message: "requires MANAGED_FLY_RENDERER=1" });
+  }
+  // Check the literal origin before URL normalization can erase a port or path.
+  if (
+    c.ALLOW_DIRECT_FLY_ORIGIN === "1" &&
+    (!production ||
+      c.AUTH_MODE !== "oidc" ||
+      !/^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.fly\.dev\/?$/i.test(rawAppOrigin?.trim() ?? ""))
+  ) {
+    issues.push({
+      path: "ALLOW_DIRECT_FLY_ORIGIN",
+      message: "requires production, AUTH_MODE=oidc and APP_ORIGIN=https://<app>.fly.dev without a port",
+    });
+  }
   // HARD RULE: the dev header login can never be enabled in production.
   if (c.AUTH_MODE === "dev" && production) {
     issues.push({ path: "AUTH_MODE", message: "AUTH_MODE=dev is not allowed when NODE_ENV=production" });
@@ -1110,7 +1227,7 @@ function crossFieldIssues(
     }
     if (c.APP_ORIGIN) {
       const appHost = new URL(c.APP_ORIGIN).hostname.toLowerCase().replace(/\.$/, "");
-      if (appHost === "fly.dev" || appHost.endsWith(".fly.dev")) {
+      if (c.ALLOW_DIRECT_FLY_ORIGIN !== "1" && (appHost === "fly.dev" || appHost.endsWith(".fly.dev"))) {
         issues.push({
           path: "APP_ORIGIN",
           message: "APP_ORIGIN must not use a fly.dev domain in production",
@@ -1320,7 +1437,7 @@ function crossFieldIssues(
       message: "ARTIFACT_FILES_MAX_FILE_BYTES must not exceed MAX_UPLOAD_BYTES",
     });
   }
-  return { issues, validatedPhysicalBlobRoot };
+  return { issues, validatedPhysicalBlobRoot, managedFly };
 }
 
 export interface Config {
@@ -1330,7 +1447,7 @@ export interface Config {
   /** Short commit SHA or build marker (GIT_SHA, default "dev"). */
   gitSha: string;
   databaseUrl: string;
-  blobDriver: "fs" | "s3" | "storage2";
+  blobDriver: "fs" | "s3" | "storage2" | "vercel" | "r2";
   /** The filesystem driver's root; null with s3/storage2. */
   blobRoot: string | null;
   /**
@@ -1344,6 +1461,9 @@ export interface Config {
   allowCustomerDataClass: boolean;
   /** Normalised origin, e.g. https://hub.example.com (no trailing slash). */
   appOrigin: string;
+  /** Only for a direct, production OIDC deployment on its exact Fly hostname. */
+  allowDirectFlyOrigin: boolean;
+  managedFly: { labelPrefix: string; allowedEmails: readonly string[] } | null;
   /** Single reverse-proxy client-IP header trusted when immediate peer is private/loopback (`none` by default). */
   trustedProxyHeader: "none" | "x-forwarded-for" | "cf-connecting-ip" | "fly-client-ip" | "x-real-ip";
   authMode: "cloudflare-access" | "oidc" | "dev";
@@ -1511,6 +1631,10 @@ export interface Config {
 }
 
 export interface LoadConfigOptions {
+  /** Only the prebuilt serverless entry point supplies the private Blob adapter. */
+  vercelRuntime?: boolean;
+  /** Only the Cloudflare Worker can supply the private bucket binding. */
+  cloudflareRuntime?: boolean;
   /** Test seam to verify single-pass physical path resolution for BLOB_VOLUME_ROOT containment. */
   resolvePhysicalPath?: (targetPath: string) => string | null;
 }
@@ -1528,8 +1652,23 @@ export function loadConfig(env: Record<string, string | undefined>, opts?: LoadC
     else for (const i of parsed.error.issues) issues.push(format(key, i.message));
   }
   const resolvePhysical = opts?.resolvePhysicalPath ?? resolvePhysicalPath;
-  const cross = crossFieldIssues(values, resolvePhysical);
+  const cross = crossFieldIssues(values, resolvePhysical, {
+    APP_ORIGIN: env.APP_ORIGIN,
+    CONTENT_ORIGIN_TEMPLATE: env.CONTENT_ORIGIN_TEMPLATE,
+  });
   for (const i of cross.issues) issues.push(format(i.path, i.message));
+  if (
+    (values.BLOB_DRIVER === "vercel") !== !!opts?.vercelRuntime ||
+    (values.MANAGED_VERCEL_RENDERER === "1") !== !!opts?.vercelRuntime
+  ) {
+    issues.push("BLOB_DRIVER=vercel and MANAGED_VERCEL_RENDERER=1 require the managed Vercel entry point");
+  }
+  if (
+    (values.BLOB_DRIVER === "r2") !== !!opts?.cloudflareRuntime ||
+    (values.MANAGED_CLOUDFLARE_RENDERER === "1") !== !!opts?.cloudflareRuntime
+  ) {
+    issues.push("BLOB_DRIVER=r2 and MANAGED_CLOUDFLARE_RENDERER=1 require the Cloudflare Worker entry point");
+  }
   if (issues.length > 0) throw new ConfigError(issues);
   const c = values as Fields;
   const blobDriver = c.BLOB_DRIVER ?? "fs";
@@ -1564,6 +1703,8 @@ export function loadConfig(env: Record<string, string | undefined>, opts?: LoadC
         : null,
     allowCustomerDataClass: c.ALLOW_CUSTOMER_DATA_CLASS === "1",
     appOrigin: c.APP_ORIGIN,
+    allowDirectFlyOrigin: c.ALLOW_DIRECT_FLY_ORIGIN === "1",
+    managedFly: cross.managedFly,
     trustedProxyHeader: c.TRUSTED_PROXY_HEADER,
     authMode: c.AUTH_MODE,
     cfAccessIssuer: c.CF_ACCESS_ISSUER ?? null,

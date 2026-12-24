@@ -9,6 +9,114 @@ Commands:
                                 Use --upgrade only after stopping, backing up and reviewing migrations.
   stop [--verbose]              Stop this CLI's local evaluation Hub. Keep documents and settings.
 
+  Hosted deployment preview (requires a trusted renderer and provider accounts)
+  The managed avelyn.app renderer serves code that receives report content in your browser.
+  Review costs and renderer trust before using --yes. See DEPLOY.md. Keep the same account.
+  backup-tools --out NEW_ABSOLUTE_DIRECTORY
+                                Export optional Mac checklist and scheduler tools without creating a job.
+  doctor --provider fly|vercel|cloudflare [--admin VERIFIED_EMAIL] [--json]
+      [--org FLY_ORG | --scope VERCEL_TEAM [--account CF_ID --subdomain WORKERS_SLUG]]
+                                Read-only account and local readiness checks. Include --backup
+                                to require Docker, Codex, Drive and the independent receipt tools.
+                                No provider resource or schedule is created.
+  deploy cloudflare --account ID --subdomain SLUG --scope VERCEL_TEAM [--admin EMAIL] [--yes] [--plan]
+      [--app NAME --resume] [--prepare] [--no-open] [--state-dir PRIVATE_DIRECTORY]
+      [--retry-github with --resume --app NAME --prepare only after incomplete registration is deleted]
+      [--source-app SOURCE --backup FILE.age --identity KEY --sha256 TRUSTED_DIGEST]
+                                Workers, private R2, Hyperdrive and Marketplace Neon free_v3.
+  cloudflare status --app NAME --scope SLUG --account ID [--check] [--require-owner]
+  cloudflare backup --app NAME --scope SLUG --account ID --out NEW.age --recipient PUBLIC_KEY
+  cloudflare verify --source-app SOURCE --backup FILE.age --identity KEY --sha256 TRUSTED_DIGEST
+  cloudflare remove --app NAME --scope SLUG --account ID
+      [--check-routes | --discard-empty | --discard-recovery]
+      [--confirm NAME --confirm-project ID --writers-stopped --oauth-retired EXACT_CALLBACK
+       --backup FILE.age --identity KEY --sha256 TRUSTED_DIGEST]
+                                Plan only without confirmation. Keep the same --state-dir throughout.
+  deploy vercel [--scope SLUG] [--admin EMAIL] [--yes] [--plan] [--no-open]
+      [--app NAME --resume] [--prepare] [--state-dir PRIVATE_DIRECTORY]
+      [--source-app SOURCE --backup FILE.age --identity KEY --sha256 TRUSTED_DIGEST]
+                                Create a Vercel Hub with GitHub sign-in and zero DNS setup.
+                                Requires Vercel CLI, Node and Neon free_v3 access.
+                                --yes accepts possible usage charges. --prepare stops before GitHub.
+                                Recovery restores a verified export into a new unpublished project.
+  vercel status --app NAME --scope SLUG [--check] [--require-owner]
+  vercel backup --app NAME --scope SLUG --out NEW.age --recipient PUBLIC_KEY
+  vercel verify --source-app SOURCE --backup FILE.age --identity KEY --sha256 TRUSTED_DIGEST
+  vercel remove --app NAME --scope SLUG
+      [--check-routes | --discard-empty | --discard-recovery]
+      [--confirm NAME --confirm-project ID --writers-stopped --oauth-retired EXACT_CALLBACK
+       --backup FILE.age --identity KEY --sha256 TRUSTED_DIGEST]
+                                Plan only without confirmation. Requires a fresh verified backup.
+                                Status, backup and remove accept --state-dir to locate the private receipt.
+                                Use fly backup-key once to generate an age key pair for either provider.
+  deploy fly [--org <slug>] [--region <code>] [--admin <email>] [--allow <email>]...
+      [--local-build] [--yes] [--plan] [--no-open]
+      [--resume --app <reserved-name>] [--save-profile NAME]
+                                Create a new single-machine Hub with GitHub sign-in. Uses flyctl,
+                                a paid volume and the managed renderer. No DNS configuration.
+                                --plan makes no changes. --yes accepts provider charges and renderer trust.
+                                --no-open prints the setup link without opening a browser. Keep a recovery target signed out until restore succeeds.
+                                --resume requires an exact, never-launched setup receipt and unchanged resources.
+                                Before Continue, stop and resume the same target. Never retry a pending handoff.
+                                --confirm-private-callback EXACT_CALLBACK requires a staged private app,
+                                fresh NHUB_GITHUB_CREATION_LOG and owner verification. See FLY.md.
+                                --save-profile records the verified target without selecting it.
+
+  profile add NAME --app APP --org SLUG [--proof-dir DIR] [--backup-dir DIR --recipient RECIPIENT]
+                                Check the live deployment and pin its Machine, volume and region.
+                                Use existing private absolute directories. No login secrets are saved.
+  profile list | use NAME | unset
+                                Select a saved target explicitly. Hub login is independent.
+  status [--require-owner] [--require-headroom] [--require-backup]
+                                Check live health and storage, snapshot history and local operator receipts.
+  reviewers list | add EMAIL | remove EMAIL
+  backup                        Use a profile's backup directory and public age recipient, or explicit flags.
+  backup verify --backup FILE.age --identity KEY [--sha256 DIGEST]
+                                Rehearse recovery in disposable local Docker without keeping plaintext.
+  recover | upgrade | rollback | remove
+                                Short forms take the same flags as the corresponding fly commands below.
+                                Use --profile NAME or --app APP --org SLUG to override the active target.
+                                Recovery always requires an explicit replacement. Scripted reviewer changes
+                                require an explicit target. Use --confirm APP where required, never a nickname.
+
+  fly status [--check [--require-owner] [--require-headroom] [--require-backup]]
+                                Require-backup checks a profile's local off-device receipt and freshness.
+                                Headroom fails above 80% of the 256 MiB beta recovery limit.
+                                Check database, OAuth redirect, renderer and optional signed-in admin binding.
+  fly reviewers list            List exact permitted sign-in accounts and administrators.
+  fly reviewers add EMAIL [--restore-existing-access] [--apply]
+  fly reviewers remove EMAIL [--apply]
+                                Preview by default. No invitations or document grants.
+  fly backup-key --out KEY      Generate a local age identity once. Prints the public recipient.
+  fly backup --out NEW.age --recipient RECIPIENT
+                                Encrypt a consistent PostgreSQL and referenced-file export.
+  fly restore --backup FILE.age --identity KEY [--sha256 DIGEST] [--keep NEW_CONTAINER_NAME]
+                                Restore into local, isolated Docker. Removes the copy unless --keep is set.
+  fly recover --source-app SOURCE --sha256 DIGEST --backup FILE.age --identity KEY
+      [--plan | --confirm TARGET [--finalize]]
+                                Use --finalize only after handoff to verify the same recovery without importing again.
+                                Rebuild on a separate, fresh, admin-only Fly app. Supply --app TARGET
+                                and --org SLUG. Use an independently trusted backup receipt.
+  fly upgrade | fly rollback    Preview a runtime replacement. Apply with --confirm APP --backup FILE.age
+                                --identity KEY using a fresh backup of the current deployment.
+  fly upgrade --pending [--resolve --confirm APP]
+                                Inspect or reconcile a pending image change.
+  fly remove --resume-discard --unchanged-since-stop (plus the original discard arguments)
+                                Within 20 minutes of a verified stop only. See GITHUB-RECOVERY.md.
+  fly remove --discard-recovery --source-app SOURCE --backup FILE.age --identity KEY
+      --sha256 DIGEST --confirm TARGET --confirm-volume VOL_ID --oauth-retired EXACT_CALLBACK
+                                Failed replacement only. Requires pinned recovery and GitHub receipts.
+  fly remove --discard-setup --app APP --org ORG --confirm APP --confirm-volume VOLUME --oauth-retired CALLBACK
+                                Delete only a confirmed, unused volume before any launch attempt.
+  fly remove --discard-empty --confirm APP --confirm-volume VOLUME --oauth-retired CALLBACK
+                                Only for a verified unused pilot with no user data.
+  fly remove                    Preview retirement and release. Run the preview for both sets of options.
+  fly remove --resume --backup FILE.age
+                                Inspect interrupted removal. To apply, add --identity KEY --confirm APP
+                                --confirm-volume VOL_ID --offsite-sha256 DIGEST --oauth-retired CALLBACK
+                                --unchanged-since-detach within 20 minutes of the original release.
+                                Explicit fly commands require --org SLUG --app APP or --profile NAME,
+                                except local backup-key, backup verify and restore.
   Other commands
   self-update                   Update from HUB_RELEASE_URL, or show GitHub Releases instructions
   login [--url <hub url>] [--device | --token]

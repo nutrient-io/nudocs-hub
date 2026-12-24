@@ -10,3 +10,4 @@ playwright-report/
 .DS_Store
 test-reports/
 apps/web/.cache/
+packages/cli/cloudassets/

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -30,6 +31,62 @@ const UNAUTH = { error: { code: "unauthenticated", message: "authentication requ
 const MISDIRECTED = { error: { code: "misdirected_request", message: "host not allowed" } };
 
 describe("host enforcement (fly.dev and unknown hosts)", () => {
+  const direct = {
+    NODE_ENV: "production",
+    AUTH_MODE: "oidc",
+    APP_ORIGIN: "https://example-app.fly.dev",
+    ALLOW_DIRECT_FLY_ORIGIN: "1",
+    OIDC_ISSUER: "https://login.example.test",
+    OIDC_CLIENT_ID: "test",
+    SESSION_SECRET: randomBytes(32).toString("hex"),
+    BLOB_DRIVER: "fs",
+  };
+
+  it("direct Fly accepts only the configured host and still requires authentication", async () => {
+    const { app } = makeHub(t.db, direct, { oidcSecrets: { sessionSecret: direct.SESSION_SECRET } });
+    expect((await app.request(`${direct.APP_ORIGIN}/healthz`)).status).toBe(200);
+    expect((await app.request(`${direct.APP_ORIGIN}/api/me`)).status).toBe(401);
+    expect((await app.request("https://item.hubcontent.test/healthz")).status).toBe(404);
+    for (const host of [
+      "fly.dev",
+      "other.fly.dev",
+      "fc-other.fly.dev",
+      "fd-other.example.test",
+      "nested.example-app.fly.dev",
+      "example-app.fly.dev.",
+      "example-app.fly.dev:443",
+      "example-app.fly.dev:8443",
+      "example-app.fly.dev.example.test",
+    ]) {
+      const headers = { Host: host, "X-Forwarded-Host": "example-app.fly.dev" };
+      for (const path of ["/healthz", "/api/me", "/auth/callback", "/mcp"]) {
+        expect((await app.request(`${direct.APP_ORIGIN}${path}`, { headers })).status, host).toBe(421);
+      }
+    }
+  });
+
+  it("direct Fly rejects other modes, aliases, ports and same-site content", () => {
+    for (const override of [
+      { ALLOW_DIRECT_FLY_ORIGIN: undefined },
+      { ALLOW_DIRECT_FLY_ORIGIN: "0" },
+      { ALLOW_DIRECT_FLY_ORIGIN: "yes" },
+      { NODE_ENV: "development" },
+      { NODE_ENV: "test", AUTH_MODE: "dev" },
+      { AUTH_MODE: "cloudflare-access", CF_ACCESS_ISSUER: "https://access.example.test", CF_ACCESS_AUD: AUD },
+      { APP_ORIGIN },
+      { APP_ORIGIN: "https://fly.dev" },
+      { APP_ORIGIN: "https://nested.example-app.fly.dev" },
+      { APP_ORIGIN: "https://-invalid.fly.dev" },
+      { APP_ORIGIN: "https://example-app.fly.dev." },
+      { APP_ORIGIN: "https://example-app.fly.dev:443" },
+      { APP_ORIGIN: "https://example-app.fly.dev:8443" },
+      { APP_ORIGIN: "http://example-app.fly.dev" },
+      { CONTENT_ORIGIN_TEMPLATE: "https://{label}.other.fly.dev" },
+    ]) {
+      expect(() => makeHub(t.db, { ...direct, ...override })).toThrow(/ALLOW_DIRECT_FLY_ORIGIN|APP_ORIGIN/);
+    }
+  });
+
   it("rejects *.fly.dev on every route (including /healthz, /mcp, /api/cli/*, /api/public/*, /g/*) in both modes", async () => {
     const cliAud = "test-cli-fly-aud";
     const mcpAud = "test-mcp-fly-aud";
@@ -70,6 +127,9 @@ describe("host enforcement (fly.dev and unknown hosts)", () => {
     // Unknown external hosts fail closed on every path.
     for (const url of [
       "https://other.example.test/healthz",
+      "https://fc-other.example.test/healthz",
+      "https://fd-other.example.test/healthz",
+      "https://[fc::1]/healthz",
       "https://other.example.test/api/me",
       "https://hub.example.test:8443/api/me",
     ]) {
@@ -79,6 +139,7 @@ describe("host enforcement (fly.dev and unknown hosts)", () => {
 
     // Internal Fly machine health checks (private IP, no proxy headers) pass /healthz only.
     expect((await hub.app.request("http://172.19.1.5:8080/healthz")).status).toBe(200);
+    expect((await hub.app.request("http://[fdaa::1]:8080/healthz")).status).toBe(200);
     expect((await hub.app.request("http://127.0.0.1:8080/healthz")).status).toBe(200);
     // Proxied requests claiming a private IP host are still refused.
     expect(

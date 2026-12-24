@@ -136,7 +136,6 @@ import {
   BRIDGE_REQUEST_MAX_BYTES,
   BRIDGE_VIEWER_NOTICE_HEADER,
   capabilityStatus,
-  contentOriginFor,
   effectiveCapabilities,
   encodeBridgeAnswer,
   parseBridgeCall,
@@ -146,7 +145,7 @@ import {
   StaticSanitiseError,
 } from "@artifact-hub/sandbox";
 import { z } from "zod";
-import { emailDomainAllowed } from "./auth.js";
+import { accountEmailAllowed } from "./auth.js";
 import { BodyReadAborted, mediaTypeOf, readBodyLimited } from "./body.js";
 import {
   type BridgeHttpResponse,
@@ -158,7 +157,7 @@ import {
   renderRequired,
   toBridgeResponse,
 } from "./bridge.js";
-import type { Config } from "./config.js";
+import { type Config, itemContentOrigin } from "./config.js";
 import { HttpError, invalid } from "./errors.js";
 import { activeOidcIssuer } from "./oidc.js";
 import { HtmlRenderError, prepareHubHtml, reservePreviewInput } from "./render-html.js";
@@ -422,7 +421,8 @@ export type ShareChange = z.infer<typeof shareChangeSchema>;
 
 /** Throws 400 unless `email` is at one of ALLOWED_EMAIL_DOMAINS. */
 export function assertShareableEmail(config: Config, email: string): void {
-  if (!emailDomainAllowed(email, config.allowedEmailDomains)) {
+  if (!accountEmailAllowed(email, config)) {
+    if (config.managedFly) throw invalid("can only share with allowed GitHub accounts");
     throw invalid(`can only share with addresses at ${config.allowedEmailDomains.join(", ")}`);
   }
 }
@@ -518,7 +518,7 @@ export async function publish(
   const grants = share && (share.people?.length || share.organisation !== undefined) ? share : undefined;
   const effectiveVerification: ShareActorVerification = actorVerification ?? {
     expectedOidcIssuer: activeOidcIssuer(config),
-    isActorAllowed: (email) => emailDomainAllowed(email, config.allowedEmailDomains),
+    isActorAllowed: (email) => accountEmailAllowed(email, config),
     ...(principal.kind === "agent" && principal.tokenId
       ? { requireAgentTokensEnabled: { defaults: config.features } }
       : {}),
@@ -680,7 +680,7 @@ export async function update(
   const capabilities = checkedCapabilities(kind, input.capabilities);
   const effectiveVerification: ShareActorVerification = opts?.actorVerification ?? {
     expectedOidcIssuer: activeOidcIssuer(config),
-    isActorAllowed: (email) => emailDomainAllowed(email, config.allowedEmailDomains),
+    isActorAllowed: (email) => accountEmailAllowed(email, config),
     ...(principal.kind === "agent" && principal.tokenId
       ? { requireAgentTokensEnabled: { defaults: config.features } }
       : {}),
@@ -2011,6 +2011,7 @@ export async function requestItemApproval(
   raw: unknown,
 ) {
   const body = requestApprovalSchema.parse(raw);
+  if (ctx.config.managedFly) assertShareableEmail(ctx.config, body.email);
   const { approval, summary } = await requestApproval(ctx.deps, principal, itemId, {
     reviewerEmail: body.email,
     ...(body.version_id ? { versionId: canonicalId(body.version_id) } : {}),
@@ -2133,7 +2134,7 @@ export async function render(
           mode,
           served,
         });
-        const contentOrigin = contentOriginFor(ctx.config.contentOriginTemplate, item.id);
+        const contentOrigin = itemContentOrigin(ctx.config, item.id);
         const prepared = await prepareHubHtml(
           html,
           { mode, capabilities, contentOrigin, commentAnchors },
@@ -3152,7 +3153,7 @@ export async function share(
   });
   const effectiveVerification: ShareActorVerification = actorVerification ?? {
     expectedOidcIssuer: activeOidcIssuer(ctx.config),
-    isActorAllowed: (email) => emailDomainAllowed(email, ctx.config.allowedEmailDomains),
+    isActorAllowed: (email) => accountEmailAllowed(email, ctx.config),
     ...(principal.kind === "agent" && principal.tokenId
       ? { requireAgentTokensEnabled: { defaults: ctx.config.features } }
       : {}),

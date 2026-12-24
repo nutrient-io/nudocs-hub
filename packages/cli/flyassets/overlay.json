@@ -1,0 +1,897 @@
+{
+  "base": "19e91d245f37bd556f03525a3b160ab295a8e236",
+  "inputs": [
+    "Dockerfile",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.base.json",
+    "apps/hub/package.json",
+    "apps/web/package.json",
+    "apps/web/src",
+    "apps/web/public",
+    "apps/web/index.html",
+    "apps/web/tsconfig.json",
+    "apps/web/vite.config.ts",
+    "packages/cli/package.json",
+    "packages/core/package.json",
+    "packages/core/src",
+    "packages/core/drizzle",
+    "packages/sandbox/package.json",
+    "packages/sandbox/src",
+    "packages/sandbox/tsconfig.json"
+  ],
+  "inputsSHA256": "d08731ed97cfe72684bcb76c50fafe3d48d3ea69e28eafcf4791424b49559a03",
+  "files": {
+    "app.ts": {
+      "before": "98bafd7e20143dd31deb336d7d6e31dcb546333194f5df55430c91a833e10832",
+      "after": "48db9a48fcc1396fc062e88ab1bd09fd4c465bb0e82cb357816f5ab36b6affe6",
+      "edits": [
+        {
+          "line": 9,
+          "remove": [],
+          "add": ["import { isIPv6 } from \"node:net\";"]
+        },
+        {
+          "line": 77,
+          "remove": [],
+          "add": ["  accountEmailAllowed,"]
+        },
+        {
+          "line": 80,
+          "remove": ["  emailDomainAllowed,"],
+          "add": []
+        },
+        {
+          "line": 86,
+          "remove": ["import { type Config, isContentDomainHost, isOrgAdmin } from \"./config.js\";"],
+          "add": [
+            "import { type Config, isContentDomainHost, isOrgAdmin, managedContentHostAllowed } from \"./config.js\";"
+          ]
+        },
+        {
+          "line": 393,
+          "remove": [
+            "  if (bare === \"::1\" || bare.startsWith(\"fdaa:\") || bare.startsWith(\"fc\") || bare.startsWith(\"fd\")) {"
+          ],
+          "add": [
+            "  // Only fc00::/7 is IPv6 unique-local. A DNS prefix or short group like fc:: does not qualify.",
+            "  if (isIPv6(bare) && /^f[cd][0-9a-f]{2}:/.test(bare)) {"
+          ]
+        },
+        {
+          "line": 587,
+          "remove": ["    if (isContentHost(hostOf(c))) return contentHandler(c.req.raw);"],
+          "add": [
+            "    const host = hostOf(c);",
+            "    if (isContentHost(host)) {",
+            "      if (!managedContentHostAllowed(config, host)) {",
+            "        return c.text(\"not found\", 404, { \"Cache-Control\": \"no-store\", \"X-Content-Type-Options\": \"nosniff\" });",
+            "      }",
+            "      return contentHandler(c.req.raw);",
+            "    }"
+          ]
+        },
+        {
+          "line": 603,
+          "remove": ["  // ---- Host enforcement: refuse *.fly.dev and any host other than APP_ORIGIN ----"],
+          "add": [
+            "  // ---- Host enforcement: only a direct OIDC deployment may use its exact Fly app host ----"
+          ]
+        },
+        {
+          "line": 609,
+          "remove": [],
+          "add": [
+            "  const directFly =",
+            "    config.allowDirectFlyOrigin && config.authMode === \"oidc\" && config.nodeEnv === \"production\";"
+          ]
+        },
+        {
+          "line": 622,
+          "remove": ["    if (!hostname || isFlyDevHost(hostname)) {"],
+          "add": [
+            "    if (!hostname || (isFlyDevHost(hostname) && !(directFly && normalizedHost === appHost))) {"
+          ]
+        },
+        {
+          "line": 757,
+          "remove": [],
+          "add": ["      if (config.blobDriver === \"r2\") return c.notFound();"]
+        },
+        {
+          "line": 863,
+          "remove": ["      if (!emailDomainAllowed(body.email, config.allowedEmailDomains)) {"],
+          "add": ["      if (!accountEmailAllowed(body.email, config)) {"]
+        },
+        {
+          "line": 881,
+          "remove": [],
+          "add": [
+            "    const effective = resolveFeatureFlags(config.features, overrides);",
+            "    // A restored database may carry overrides from a different host.",
+            "    if (config.blobDriver === \"r2\")",
+            "      Object.assign(effective, { guest_links: false, connectors: false, ai_bridge: false });"
+          ]
+        },
+        {
+          "line": 884,
+          "remove": ["      effective: resolveFeatureFlags(config.features, overrides),"],
+          "add": ["      effective,"]
+        },
+        {
+          "line": 936,
+          "remove": ["        presence: true,"],
+          "add": ["        presence: config.blobDriver !== \"r2\","]
+        },
+        {
+          "line": 965,
+          "remove": [
+            "    isActorAllowed: (email) =>",
+            "      emailDomainAllowed(email, config.allowedEmailDomains) && isOrgAdmin(config, email),"
+          ],
+          "add": [
+            "    isActorAllowed: (email) => accountEmailAllowed(email, config) && isOrgAdmin(config, email),"
+          ]
+        },
+        {
+          "line": 976,
+          "remove": [
+            "    isActorAllowed: (email: string) => emailDomainAllowed(email, config.allowedEmailDomains),"
+          ],
+          "add": ["    isActorAllowed: (email: string) => accountEmailAllowed(email, config),"]
+        },
+        {
+          "line": 987,
+          "remove": [],
+          "add": [
+            "    if (config.blobDriver === \"r2\" && [\"guest_links\", \"connectors\", \"ai_bridge\"].includes(body.flag)) {",
+            "      throw new HttpError(403, \"feature_disabled\", \"this deployment does not support the requested feature\");",
+            "    }"
+          ]
+        },
+        {
+          "line": 1029,
+          "remove": [
+            "      isActorAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains) && isOrgAdmin(config, e),"
+          ],
+          "add": ["      isActorAllowed: (e) => accountEmailAllowed(e, config) && isOrgAdmin(config, e),"]
+        },
+        {
+          "line": 1059,
+          "remove": [
+            "      isActorAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains) && isOrgAdmin(config, e),"
+          ],
+          "add": ["      isActorAllowed: (e) => accountEmailAllowed(e, config) && isOrgAdmin(config, e),"]
+        },
+        {
+          "line": 1128,
+          "remove": [
+            "          emailDomainAllowed(e, config.allowedEmailDomains) &&",
+            "          (!body.scopes.includes(\"audit\") || isOrgAdmin(config, e)),"
+          ],
+          "add": [
+            "          accountEmailAllowed(e, config) && (!body.scopes.includes(\"audit\") || isOrgAdmin(config, e)),"
+          ]
+        },
+        {
+          "line": 1215,
+          "remove": ["        isEmailAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains),"],
+          "add": ["        isEmailAllowed: (e) => accountEmailAllowed(e, config),"]
+        },
+        {
+          "line": 1284,
+          "remove": ["        isEmailAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains),"],
+          "add": ["        isEmailAllowed: (e) => accountEmailAllowed(e, config),"]
+        },
+        {
+          "line": 2247,
+          "remove": ["          isEmailAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains),"],
+          "add": ["          isEmailAllowed: (e) => accountEmailAllowed(e, config),"]
+        },
+        {
+          "line": 2267,
+          "remove": ["          if (seenIds.has(u.userId)) continue;"],
+          "add": [
+            "          if (seenIds.has(u.userId) || (config.managedFly && !accountEmailAllowed(u.email, config))) continue;"
+          ]
+        },
+        {
+          "line": 2285,
+          "remove": [
+            "        people: orgPeople.map((p) => ({ email: p.email, name: p.name, user_id: p.userId })),"
+          ],
+          "add": [
+            "        people: orgPeople",
+            "          .filter((p) => !config.managedFly || accountEmailAllowed(p.email, config))",
+            "          .map((p) => ({ email: p.email, name: p.name, user_id: p.userId })),"
+          ]
+        }
+      ]
+    },
+    "auth.ts": {
+      "before": "eec87dce4eb97ff5782bee7c3d889ecbab12b45c11cfe5d1b36b7ebff270393b",
+      "after": "1e519d7200ed3346df2f3085bb3a22c6f2b03d490679dce03dd71540647f5998",
+      "edits": [
+        {
+          "line": 50,
+          "remove": [
+            "/** True only if `email` has exactly one `@` and its domain is allowed (or `allowed` is `[\"*\"]`). */",
+            "export function emailDomainAllowed(email: string, allowed: readonly string[]): boolean {"
+          ],
+          "add": [
+            "/** Recheck the current deployment policy on login, sessions, delegated tokens and grant changes. */",
+            "export function accountEmailAllowed(",
+            "  email: string,",
+            "  config: Pick<Config, \"allowedEmailDomains\" | \"managedFly\">,",
+            "): boolean {"
+          ]
+        },
+        {
+          "line": 53,
+          "remove": [],
+          "add": [
+            "  const allowed = config.allowedEmailDomains;",
+            "  if (config.managedFly && !config.managedFly.allowedEmails.includes(normalized)) return false;"
+          ]
+        },
+        {
+          "line": 178,
+          "remove": [
+            "    if (!emailDomainAllowed(email, config.allowedEmailDomains)) throw denied(`${via}:email_domain`);"
+          ],
+          "add": ["    if (!accountEmailAllowed(email, config)) throw denied(`${via}:email_domain`);"]
+        },
+        {
+          "line": 303,
+          "remove": ["          isEmailAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains),"],
+          "add": ["          isEmailAllowed: (e) => accountEmailAllowed(e, config),"]
+        },
+        {
+          "line": 334,
+          "remove": ["            !emailDomainAllowed(user.email, config.allowedEmailDomains)"],
+          "add": ["            !accountEmailAllowed(user.email, config)"]
+        },
+        {
+          "line": 387,
+          "remove": ["            isEmailAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains),"],
+          "add": ["            isEmailAllowed: (e) => accountEmailAllowed(e, config),"]
+        }
+      ]
+    },
+    "body.ts": {
+      "before": "3ceeb0e181648e0c3ef5d1e98c38a068a59012f269a4cd06a548f17e83a0f375",
+      "after": "3ceeb0e181648e0c3ef5d1e98c38a068a59012f269a4cd06a548f17e83a0f375",
+      "edits": []
+    },
+    "bridge.ts": {
+      "before": "bbd81659323f14be9eacf5615b27fcc2110cbe7889808003fc5b32651a3375b9",
+      "after": "bbd81659323f14be9eacf5615b27fcc2110cbe7889808003fc5b32651a3375b9",
+      "edits": []
+    },
+    "cli-releases.ts": {
+      "before": "16aa29bd747c47f7137c0fa60befd3c7ce2c63997122c39f9852cbb87b1e69e9",
+      "after": "16aa29bd747c47f7137c0fa60befd3c7ce2c63997122c39f9852cbb87b1e69e9",
+      "edits": []
+    },
+    "config.ts": {
+      "before": "790f044df71999ef40fa64d6a691f284fdd5b49d98c223d8dd69c9b887d835ce",
+      "after": "29f7e5d9a14b2be7f104323c2793150780cbae202e7058d86accbd25cf31a986",
+      "edits": [
+        {
+          "line": 115,
+          "remove": [],
+          "add": [
+            "const MANAGED_ORIGIN = /^https:\\/\\/nhub-([0-9a-f]{24})\\.fly\\.dev$/;",
+            "const MANAGED_VERCEL_ORIGIN = /^https:\\/\\/nhub-([0-9a-f]{24})\\.vercel\\.app$/;",
+            "// The provider prefix, account, installation, separator and ULID must fit in one 63-character DNS label.",
+            "const MANAGED_CLOUDFLARE_ORIGIN =",
+            "  /^https:\\/\\/nhub-([0-9a-f]{24})\\.([a-z0-9](?:[a-z0-9-]{0,9}[a-z0-9])?)\\.workers\\.dev$/;",
+            "const MANAGED_TEMPLATE = \"https://{label}.avelyn.app\";",
+            "const MANAGED_ITEM = /^[0-7][0-9a-hjkmnp-tv-z]{25}$/;",
+            "",
+            "/** The managed Worker binds each installation's shim to its exact parent origin. */",
+            "export function itemContentOrigin(config: Config, itemId: string): string {",
+            "  if (!config.managedFly) return contentOriginFor(config.contentOriginTemplate, itemId);",
+            "  const id = itemId.toLowerCase();",
+            "  if (!MANAGED_ITEM.test(id)) throw new Error(\"Managed rendering requires a canonical ULID\");",
+            "  // The generic label builder removes hyphens, which would alias distinct Workers accounts.",
+            "  if (config.blobDriver === \"r2\")",
+            "    return MANAGED_TEMPLATE.replace(\"{label}\", config.managedFly.labelPrefix + id);",
+            "  return contentOriginFor(config.contentOriginTemplate, config.managedFly.labelPrefix + id);",
+            "}",
+            "",
+            "export function managedContentHostAllowed(config: Config, host: string): boolean {",
+            "  if (!config.managedFly) return true;",
+            "  const prefix = config.managedFly.labelPrefix;",
+            "  const suffix = `.${config.contentHostSuffix}`;",
+            "  return (",
+            "    host.startsWith(prefix) &&",
+            "    host.endsWith(suffix) &&",
+            "    MANAGED_ITEM.test(host.slice(prefix.length, -suffix.length))",
+            "  );",
+            "}"
+          ]
+        },
+        {
+          "line": 659,
+          "remove": [
+            "    z.enum([\"fs\", \"s3\", \"storage2\"], { error: \"BLOB_DRIVER must be fs, s3, or storage2\" }).optional(),"
+          ],
+          "add": [
+            "    z",
+            "      .enum([\"fs\", \"s3\", \"storage2\", \"vercel\", \"r2\"], {",
+            "        error: \"BLOB_DRIVER must be fs, s3, storage2, vercel or r2\",",
+            "      })",
+            "      .optional(),"
+          ]
+        },
+        {
+          "line": 681,
+          "remove": [],
+          "add": [
+            "  ALLOW_DIRECT_FLY_ORIGIN: z.enum([\"0\", \"1\"]).default(\"0\"),",
+            "  MANAGED_FLY_RENDERER: z.enum([\"0\", \"1\"]).default(\"0\"),",
+            "  MANAGED_VERCEL_RENDERER: z.enum([\"0\", \"1\"]).default(\"0\"),",
+            "  MANAGED_CLOUDFLARE_RENDERER: z.enum([\"0\", \"1\"]).default(\"0\"),",
+            "  GITHUB_ALLOWED_EMAILS: z.preprocess(",
+            "    emptyToUndefined,",
+            "    z",
+            "      .string()",
+            "      .transform((s) => s.split(\",\").map((e) => e.trim().toLowerCase()))",
+            "      .refine(",
+            "        (emails) => emails.every((e) => !e.includes(\"*\") && z.email().safeParse(e).success),",
+            "        \"GITHUB_ALLOWED_EMAILS must list exact email addresses\",",
+            "      )",
+            "      .optional(),",
+            "  ),"
+          ]
+        },
+        {
+          "line": 1019,
+          "remove": ["): { issues: Issue[]; validatedPhysicalBlobRoot: string | null } {"],
+          "add": [
+            "  raw: { APP_ORIGIN: string | undefined; CONTENT_ORIGIN_TEMPLATE: string | undefined },",
+            "): { issues: Issue[]; validatedPhysicalBlobRoot: string | null; managedFly: Config[\"managedFly\"] } {"
+          ]
+        },
+        {
+          "line": 1023,
+          "remove": [],
+          "add": [
+            "  let managedFly: Config[\"managedFly\"] = null;",
+            "  const rawAppOrigin = raw.APP_ORIGIN;",
+            "  const vercel = c.MANAGED_VERCEL_RENDERER === \"1\";",
+            "  const worker = c.MANAGED_CLOUDFLARE_RENDERER === \"1\";",
+            "  if (c.MANAGED_FLY_RENDERER === \"1\" || vercel || worker) {",
+            "    const pattern = worker ? MANAGED_CLOUDFLARE_ORIGIN : vercel ? MANAGED_VERCEL_ORIGIN : MANAGED_ORIGIN;",
+            "    const match = pattern.exec(rawAppOrigin ?? \"\");",
+            "    const install = match?.[1];",
+            "    if (",
+            "      !production ||",
+            "      c.AUTH_MODE !== \"oidc\" ||",
+            "      c.OIDC_PROVIDER !== \"github\" ||",
+            "      (worker && vercel) ||",
+            "      (vercel || worker",
+            "        ? c.MANAGED_FLY_RENDERER !== \"0\" || c.ALLOW_DIRECT_FLY_ORIGIN !== \"0\"",
+            "        : c.ALLOW_DIRECT_FLY_ORIGIN !== \"1\") ||",
+            "      !install ||",
+            "      raw.CONTENT_ORIGIN_TEMPLATE !== MANAGED_TEMPLATE",
+            "    ) {",
+            "      issues.push({",
+            "        path: worker",
+            "          ? \"MANAGED_CLOUDFLARE_RENDERER\"",
+            "          : vercel",
+            "            ? \"MANAGED_VERCEL_RENDERER\"",
+            "            : \"MANAGED_FLY_RENDERER\",",
+            "        message: worker",
+            "          ? \"requires production GitHub sign-in, an exact managed Workers URL and the managed content template\"",
+            "          : vercel",
+            "            ? \"requires production GitHub sign-in, the exact managed Vercel URL and the managed content template\"",
+            "            : \"requires direct production GitHub sign-in, an exact managed Fly URL and the managed content template\",",
+            "      });",
+            "    }",
+            "    const allowed = c.GITHUB_ALLOWED_EMAILS;",
+            "    const domains = c.ALLOWED_EMAIL_DOMAINS;",
+            "    if (",
+            "      !allowed?.length ||",
+            "      !domains ||",
+            "      domains.includes(\"*\") ||",
+            "      !allowed.every((e) => domains.includes(e.slice(e.lastIndexOf(\"@\") + 1))) ||",
+            "      !c.ADMIN_EMAILS?.length ||",
+            "      !c.ADMIN_EMAILS.every((e) => allowed.includes(e))",
+            "    ) {",
+            "      issues.push({",
+            "        path: \"GITHUB_ALLOWED_EMAILS\",",
+            "        message:",
+            "          \"requires exact users from explicit ALLOWED_EMAIL_DOMAINS including all ADMIN_EMAILS and at least one admin\",",
+            "      });",
+            "    } else if (install) {",
+            "      // Keep the original renderer origins immutable. This generation",
+            "      // serves the updated static comment helper with its own CSP hash.",
+            "      const provider = worker ? `x${match?.[2]}` : vercel ? \"u\" : \"y\";",
+            "      managedFly = { labelPrefix: `${provider}${install}i`, allowedEmails: allowed };",
+            "    }",
+            "  } else if (c.GITHUB_ALLOWED_EMAILS) {",
+            "    issues.push({ path: \"GITHUB_ALLOWED_EMAILS\", message: \"requires MANAGED_FLY_RENDERER=1\" });",
+            "  }",
+            "  // Check the literal origin before URL normalization can erase a port or path.",
+            "  if (",
+            "    c.ALLOW_DIRECT_FLY_ORIGIN === \"1\" &&",
+            "    (!production ||",
+            "      c.AUTH_MODE !== \"oidc\" ||",
+            "      !/^https:\\/\\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.fly\\.dev\\/?$/i.test(rawAppOrigin?.trim() ?? \"\"))",
+            "  ) {",
+            "    issues.push({",
+            "      path: \"ALLOW_DIRECT_FLY_ORIGIN\",",
+            "      message: \"requires production, AUTH_MODE=oidc and APP_ORIGIN=https://<app>.fly.dev without a port\",",
+            "    });",
+            "  }"
+          ]
+        },
+        {
+          "line": 1113,
+          "remove": ["      if (appHost === \"fly.dev\" || appHost.endsWith(\".fly.dev\")) {"],
+          "add": [
+            "      if (c.ALLOW_DIRECT_FLY_ORIGIN !== \"1\" && (appHost === \"fly.dev\" || appHost.endsWith(\".fly.dev\"))) {"
+          ]
+        },
+        {
+          "line": 1323,
+          "remove": ["  return { issues, validatedPhysicalBlobRoot };"],
+          "add": ["  return { issues, validatedPhysicalBlobRoot, managedFly };"]
+        },
+        {
+          "line": 1333,
+          "remove": ["  blobDriver: \"fs\" | \"s3\" | \"storage2\";"],
+          "add": ["  blobDriver: \"fs\" | \"s3\" | \"storage2\" | \"vercel\" | \"r2\";"]
+        },
+        {
+          "line": 1347,
+          "remove": [],
+          "add": [
+            "  /** Only for a direct, production OIDC deployment on its exact Fly hostname. */",
+            "  allowDirectFlyOrigin: boolean;",
+            "  managedFly: { labelPrefix: string; allowedEmails: readonly string[] } | null;"
+          ]
+        },
+        {
+          "line": 1514,
+          "remove": [],
+          "add": [
+            "  /** Only the prebuilt serverless entry point supplies the private Blob adapter. */",
+            "  vercelRuntime?: boolean;",
+            "  /** Only the Cloudflare Worker can supply the private bucket binding. */",
+            "  cloudflareRuntime?: boolean;"
+          ]
+        },
+        {
+          "line": 1531,
+          "remove": ["  const cross = crossFieldIssues(values, resolvePhysical);"],
+          "add": [
+            "  const cross = crossFieldIssues(values, resolvePhysical, {",
+            "    APP_ORIGIN: env.APP_ORIGIN,",
+            "    CONTENT_ORIGIN_TEMPLATE: env.CONTENT_ORIGIN_TEMPLATE,",
+            "  });"
+          ]
+        },
+        {
+          "line": 1533,
+          "remove": [],
+          "add": [
+            "  if (",
+            "    (values.BLOB_DRIVER === \"vercel\") !== !!opts?.vercelRuntime ||",
+            "    (values.MANAGED_VERCEL_RENDERER === \"1\") !== !!opts?.vercelRuntime",
+            "  ) {",
+            "    issues.push(\"BLOB_DRIVER=vercel and MANAGED_VERCEL_RENDERER=1 require the managed Vercel entry point\");",
+            "  }",
+            "  if (",
+            "    (values.BLOB_DRIVER === \"r2\") !== !!opts?.cloudflareRuntime ||",
+            "    (values.MANAGED_CLOUDFLARE_RENDERER === \"1\") !== !!opts?.cloudflareRuntime",
+            "  ) {",
+            "    issues.push(\"BLOB_DRIVER=r2 and MANAGED_CLOUDFLARE_RENDERER=1 require the Cloudflare Worker entry point\");",
+            "  }"
+          ]
+        },
+        {
+          "line": 1567,
+          "remove": [],
+          "add": [
+            "    allowDirectFlyOrigin: c.ALLOW_DIRECT_FLY_ORIGIN === \"1\",",
+            "    managedFly: cross.managedFly,"
+          ]
+        }
+      ]
+    },
+    "dws-viewer.ts": {
+      "before": "34a40719cce0c494b1681c926c690ed35f888ac091ff3a540505cbdf9e5cc145",
+      "after": "34a40719cce0c494b1681c926c690ed35f888ac091ff3a540505cbdf9e5cc145",
+      "edits": []
+    },
+    "errors.ts": {
+      "before": "5028e29db9877c956791a0276c38548c4a1ae2ef08345ea3128d249344e30091",
+      "after": "5028e29db9877c956791a0276c38548c4a1ae2ef08345ea3128d249344e30091",
+      "edits": []
+    },
+    "filename.ts": {
+      "before": "eac4f0458c90c4b0a412ea75f5f65f9a9d5084ea888e6b15f1c493851e1b6156",
+      "after": "eac4f0458c90c4b0a412ea75f5f65f9a9d5084ea888e6b15f1c493851e1b6156",
+      "edits": []
+    },
+    "guest-page.ts": {
+      "before": "4b20a2d58df41c2f9ea30787a56bd1d5abd2574ca9604c4bd4356832a9628246",
+      "after": "4b20a2d58df41c2f9ea30787a56bd1d5abd2574ca9604c4bd4356832a9628246",
+      "edits": []
+    },
+    "install-hub.sh": {
+      "before": "b6b85381c9de53dda83cfe4421779dae0356f9e95a02427af1944a8f46fe0794",
+      "after": "b6b85381c9de53dda83cfe4421779dae0356f9e95a02427af1944a8f46fe0794",
+      "edits": []
+    },
+    "mcp-skills.ts": {
+      "before": "2ae2b0ab59e29f06ed894abbc9a2f3195f4f3630213bb098526885bc574122af",
+      "after": "2ae2b0ab59e29f06ed894abbc9a2f3195f4f3630213bb098526885bc574122af",
+      "edits": []
+    },
+    "mcp.ts": {
+      "before": "ad2fd241dd0dbff4b1eabfda211b452946be64f9b2ab1dd4d268d28348831c38",
+      "after": "ad2fd241dd0dbff4b1eabfda211b452946be64f9b2ab1dd4d268d28348831c38",
+      "edits": []
+    },
+    "oauth-broker.ts": {
+      "before": "2ab2229f5ae1b94e5766ea2cd037991e7a8082c5a9aead3dc7e9e3ef3dcff19e",
+      "after": "217fff00dd0a6f55588f2243044bd3ffd57d7194a9634335ebb593d5eb8ba6f2",
+      "edits": [
+        {
+          "line": 25,
+          "remove": ["import { DEV_COOKIE, emailDomainAllowed } from \"./auth.js\";"],
+          "add": ["import { accountEmailAllowed, DEV_COOKIE } from \"./auth.js\";"]
+        },
+        {
+          "line": 334,
+          "remove": ["        !emailDomainAllowed(user.email, config.allowedEmailDomains)"],
+          "add": ["        !accountEmailAllowed(user.email, config)"]
+        },
+        {
+          "line": 349,
+          "remove": [
+            "    if (!email || !emailDomainAllowed(email, config.allowedEmailDomains)) return null;"
+          ],
+          "add": ["    if (!email || !accountEmailAllowed(email, config)) return null;"]
+        },
+        {
+          "line": 948,
+          "remove": ["        isEmailAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains),"],
+          "add": ["        isEmailAllowed: (e) => accountEmailAllowed(e, config),"]
+        }
+      ]
+    },
+    "oidc.ts": {
+      "before": "fb38c9972f719b410142c9f9f0056415c625e6292262cc01aefb1f2010064091",
+      "after": "40a9feb825cd27186fa6c0365a238f1d340fbff8855863848c5925204516ceae",
+      "edits": [
+        {
+          "line": 24,
+          "remove": ["import { assertSameSiteRequest, emailDomainAllowed } from \"./auth.js\";"],
+          "add": ["import { accountEmailAllowed, assertSameSiteRequest } from \"./auth.js\";"]
+        },
+        {
+          "line": 1499,
+          "remove": [
+            "    if (",
+            "      !email ||",
+            "      !verifiedIssuer ||",
+            "      !verifiedSubject ||",
+            "      !emailDomainAllowed(email, config.allowedEmailDomains)",
+            "    ) {"
+          ],
+          "add": [
+            "    if (!email || !verifiedIssuer || !verifiedSubject || !accountEmailAllowed(email, config)) {"
+          ]
+        },
+        {
+          "line": 1521,
+          "remove": ["        \"Your email domain is not allowed to sign in to this hub.\","],
+          "add": [
+            "        config.managedFly",
+            "          ? \"Your GitHub account is not allowed to sign in to this hub.\"",
+            "          : \"Your email domain is not allowed to sign in to this hub.\","
+          ]
+        }
+      ]
+    },
+    "ops.ts": {
+      "before": "721d29228d917fe6b00ec534b111d54fa2ca6e9819e06747f7a6fc003bb0561f",
+      "after": "7e614527535406617e50c1b3b08e4e7d73efad45b25af6f71555cf9bb657ffd5",
+      "edits": [
+        {
+          "line": 139,
+          "remove": ["  contentOriginFor,"],
+          "add": []
+        },
+        {
+          "line": 149,
+          "remove": ["import { emailDomainAllowed } from \"./auth.js\";"],
+          "add": ["import { accountEmailAllowed } from \"./auth.js\";"]
+        },
+        {
+          "line": 161,
+          "remove": ["import type { Config } from \"./config.js\";"],
+          "add": ["import { type Config, itemContentOrigin } from \"./config.js\";"]
+        },
+        {
+          "line": 425,
+          "remove": ["  if (!emailDomainAllowed(email, config.allowedEmailDomains)) {"],
+          "add": [
+            "  if (!accountEmailAllowed(email, config)) {",
+            "    if (config.managedFly) throw invalid(\"can only share with allowed GitHub accounts\");"
+          ]
+        },
+        {
+          "line": 521,
+          "remove": ["    isActorAllowed: (email) => emailDomainAllowed(email, config.allowedEmailDomains),"],
+          "add": ["    isActorAllowed: (email) => accountEmailAllowed(email, config),"]
+        },
+        {
+          "line": 683,
+          "remove": ["    isActorAllowed: (email) => emailDomainAllowed(email, config.allowedEmailDomains),"],
+          "add": ["    isActorAllowed: (email) => accountEmailAllowed(email, config),"]
+        },
+        {
+          "line": 2014,
+          "remove": [],
+          "add": ["  if (ctx.config.managedFly) assertShareableEmail(ctx.config, body.email);"]
+        },
+        {
+          "line": 2136,
+          "remove": [
+            "        const contentOrigin = contentOriginFor(ctx.config.contentOriginTemplate, item.id);"
+          ],
+          "add": ["        const contentOrigin = itemContentOrigin(ctx.config, item.id);"]
+        },
+        {
+          "line": 3155,
+          "remove": [
+            "    isActorAllowed: (email) => emailDomainAllowed(email, ctx.config.allowedEmailDomains),"
+          ],
+          "add": ["    isActorAllowed: (email) => accountEmailAllowed(email, ctx.config),"]
+        }
+      ]
+    },
+    "people.ts": {
+      "before": "c7a6e887a135e941d56aae27ab31be28bef42def81911fba0f1741d79c2856b2",
+      "after": "c7a6e887a135e941d56aae27ab31be28bef42def81911fba0f1741d79c2856b2",
+      "edits": []
+    },
+    "presence.ts": {
+      "before": "8971ca1dc17dd3c74d38e50f2a5bc6038ef1731dc1a530c1e3afe34c40ce06cb",
+      "after": "8971ca1dc17dd3c74d38e50f2a5bc6038ef1731dc1a530c1e3afe34c40ce06cb",
+      "edits": []
+    },
+    "publish-upload.ts": {
+      "before": "725f5e8ec733fabf3f1f8b02b32aea9f81321fbd3cceeebc1e7ef133d924509f",
+      "after": "ae5fd577d16c6fa4e430563a5a22a92f1cfa9450ed1370465f8dbad366f2e74e",
+      "edits": [
+        {
+          "line": 15,
+          "remove": ["import { emailDomainAllowed } from \"./auth.js\";"],
+          "add": ["import { accountEmailAllowed } from \"./auth.js\";"]
+        },
+        {
+          "line": 163,
+          "remove": ["      isEmailAllowed: (e) => emailDomainAllowed(e, ctx.config.allowedEmailDomains),"],
+          "add": ["      isEmailAllowed: (e) => accountEmailAllowed(e, ctx.config),"]
+        }
+      ]
+    },
+    "purge-schedule.ts": {
+      "before": "e60ebde964f6a1d4d0dc611e407ab74a9bd542e0de4f60900ad46f657a1f88b5",
+      "after": "e60ebde964f6a1d4d0dc611e407ab74a9bd542e0de4f60900ad46f657a1f88b5",
+      "edits": []
+    },
+    "render-html-worker.mjs": {
+      "before": "f871705ce1bcd04bc514ea9e5f66d4d53c6367c61b488ea0767e2eea0a2596b7",
+      "after": "f871705ce1bcd04bc514ea9e5f66d4d53c6367c61b488ea0767e2eea0a2596b7",
+      "edits": []
+    },
+    "render-html.ts": {
+      "before": "587c66ffc36533f97f55e6c92c932b8e086f14002ce1bbf5aa4b4279ea415813",
+      "after": "587c66ffc36533f97f55e6c92c932b8e086f14002ce1bbf5aa4b4279ea415813",
+      "edits": []
+    },
+    "rendition-builds.ts": {
+      "before": "99913dfe453f708cfdff597dd37285943600f3c6a3f02728ab7e346deb5f1e4f",
+      "after": "99913dfe453f708cfdff597dd37285943600f3c6a3f02728ab7e346deb5f1e4f",
+      "edits": []
+    },
+    "renditions.ts": {
+      "before": "62c1c7dbe189c3af295af49284f95eec0d3870ac4574741e8a1a6f3cbf5f070a",
+      "after": "62c1c7dbe189c3af295af49284f95eec0d3870ac4574741e8a1a6f3cbf5f070a",
+      "edits": []
+    },
+    "server.ts": {
+      "before": "3a8689f395970e0e188ecbe3b076973359a9a8f285cfde099400f2942fc01297",
+      "after": "3a8689f395970e0e188ecbe3b076973359a9a8f285cfde099400f2942fc01297",
+      "edits": []
+    },
+    "setup-guide.ts": {
+      "before": "c39d924a948b62219dd89345b578e2d85cf7b388ca6398be60b9feea3dc85de3",
+      "after": "c39d924a948b62219dd89345b578e2d85cf7b388ca6398be60b9feea3dc85de3",
+      "edits": []
+    },
+    "slack-posts.ts": {
+      "before": "f26466d3c2d4f578b62877a842e62efe33a0f4b14a01d18f66e99de49da9faa1",
+      "after": "659b0f38a5de2518f47230fc37818278d398dbbf47e49760aff4cd4313dad695",
+      "edits": [
+        {
+          "line": 80,
+          "remove": ["import { emailDomainAllowed } from \"./auth.js\";"],
+          "add": ["import { accountEmailAllowed } from \"./auth.js\";"]
+        },
+        {
+          "line": 380,
+          "remove": [
+            "              isEmailAllowed: (e: string) => emailDomainAllowed(e, config.allowedEmailDomains),"
+          ],
+          "add": ["              isEmailAllowed: (e: string) => accountEmailAllowed(e, config),"]
+        },
+        {
+          "line": 457,
+          "remove": [
+            "        isActorAllowed: (email) => emailDomainAllowed(email, config.allowedEmailDomains),"
+          ],
+          "add": ["        isActorAllowed: (email) => accountEmailAllowed(email, config),"]
+        },
+        {
+          "line": 621,
+          "remove": [
+            "            isEmailAllowed: (e: string) => emailDomainAllowed(e, config.allowedEmailDomains),"
+          ],
+          "add": ["            isEmailAllowed: (e: string) => accountEmailAllowed(e, config),"]
+        },
+        {
+          "line": 770,
+          "remove": [
+            "              isEmailAllowed: (e: string) => emailDomainAllowed(e, config.allowedEmailDomains),"
+          ],
+          "add": ["              isEmailAllowed: (e: string) => accountEmailAllowed(e, config),"]
+        }
+      ]
+    },
+    "slack.ts": {
+      "before": "aadfe6583ce76770fb82166485270712b10a9930635c673f243c1594d82f5f4e",
+      "after": "55f64b6a2cc51ddc263b309b5896f37b5f0de3e6c3e67323ce5debd04bed3904",
+      "edits": [
+        {
+          "line": 42,
+          "remove": ["import { emailDomainAllowed } from \"./auth.js\";"],
+          "add": ["import { accountEmailAllowed } from \"./auth.js\";"]
+        },
+        {
+          "line": 313,
+          "remove": [
+            "export function nutrientEmail(",
+            "  user: SlackUser,",
+            "  teamId: string,",
+            "  allowedDomains: readonly string[],",
+            "): string | null {"
+          ],
+          "add": [
+            "export function nutrientEmail(user: SlackUser, teamId: string, config: Config): string | null {"
+          ]
+        },
+        {
+          "line": 319,
+          "remove": ["  if (!user.email || !emailDomainAllowed(user.email, allowedDomains)) return null;"],
+          "add": ["  if (!user.email || !accountEmailAllowed(user.email, config)) return null;"]
+        },
+        {
+          "line": 697,
+          "remove": ["        const email = nutrientEmail(user, slack.teamId, config.allowedEmailDomains);"],
+          "add": ["        const email = nutrientEmail(user, slack.teamId, config);"]
+        },
+        {
+          "line": 710,
+          "remove": [
+            "          const email = nutrientEmail(user, slack.teamId, config.allowedEmailDomains);"
+          ],
+          "add": ["          const email = nutrientEmail(user, slack.teamId, config);"]
+        },
+        {
+          "line": 747,
+          "remove": [
+            "      return emailDomainAllowed(bound.email, config.allowedEmailDomains) ? bound.id : null;"
+          ],
+          "add": ["      return accountEmailAllowed(bound.email, config) ? bound.id : null;"]
+        },
+        {
+          "line": 752,
+          "remove": ["    const email = nutrientEmail(user, slack.teamId, config.allowedEmailDomains);"],
+          "add": ["    const email = nutrientEmail(user, slack.teamId, config);"]
+        },
+        {
+          "line": 797,
+          "remove": ["            isEmailAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains),"],
+          "add": ["            isEmailAllowed: (e) => accountEmailAllowed(e, config),"]
+        },
+        {
+          "line": 1042,
+          "remove": ["          isEmailAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains),"],
+          "add": ["          isEmailAllowed: (e) => accountEmailAllowed(e, config),"]
+        },
+        {
+          "line": 1077,
+          "remove": [
+            "    let email = slackUser ? nutrientEmail(slackUser, slack.teamId, config.allowedEmailDomains) : null;"
+          ],
+          "add": ["    let email = slackUser ? nutrientEmail(slackUser, slack.teamId, config) : null;"]
+        },
+        {
+          "line": 1137,
+          "remove": ["        isEmailAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains),"],
+          "add": ["        isEmailAllowed: (e) => accountEmailAllowed(e, config),"]
+        },
+        {
+          "line": 1341,
+          "remove": ["          isEmailAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains),"],
+          "add": ["          isEmailAllowed: (e) => accountEmailAllowed(e, config),"]
+        },
+        {
+          "line": 1372,
+          "remove": [
+            "              isEmailAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains),"
+          ],
+          "add": ["              isEmailAllowed: (e) => accountEmailAllowed(e, config),"]
+        },
+        {
+          "line": 1405,
+          "remove": [
+            "        const rawVerifiedEmail = lookup.user",
+            "          ? nutrientEmail(lookup.user, slack.teamId, config.allowedEmailDomains)",
+            "          : null;"
+          ],
+          "add": [
+            "        const rawVerifiedEmail = lookup.user ? nutrientEmail(lookup.user, slack.teamId, config) : null;"
+          ]
+        },
+        {
+          "line": 1441,
+          "remove": ["            isEmailAllowed: (e) => emailDomainAllowed(e, config.allowedEmailDomains),"],
+          "add": ["            isEmailAllowed: (e) => accountEmailAllowed(e, config),"]
+        },
+        {
+          "line": 1489,
+          "remove": [
+            "    nutrientEmail: (user) => nutrientEmail(user, slack.teamId, config.allowedEmailDomains),"
+          ],
+          "add": ["    nutrientEmail: (user) => nutrientEmail(user, slack.teamId, config),"]
+        }
+      ]
+    },
+    "subjects.ts": {
+      "before": "54d8e3b578e0caebf39edfd3017d58520f055cfb435abbaf5037ea2e96d06652",
+      "after": "54d8e3b578e0caebf39edfd3017d58520f055cfb435abbaf5037ea2e96d06652",
+      "edits": []
+    },
+    "validate.ts": {
+      "before": "1f3d5d458a2256a0d07d2f6754f06ecc2696692671cb33550f8555cb3fb0d86c",
+      "after": "1f3d5d458a2256a0d07d2f6754f06ecc2696692671cb33550f8555cb3fb0d86c",
+      "edits": []
+    },
+    "viewers.ts": {
+      "before": "883c1a0130c2af4383e79821493576905b6ae1d0b4b7a427fc9d1ed855297437",
+      "after": "883c1a0130c2af4383e79821493576905b6ae1d0b4b7a427fc9d1ed855297437",
+      "edits": []
+    },
+    "waits.ts": {
+      "before": "a069ca1260697dd1e098b688e14b657e41289586a5de2ed5424662d6e24d185a",
+      "after": "a069ca1260697dd1e098b688e14b657e41289586a5de2ed5424662d6e24d185a",
+      "edits": []
+    },
+    "web.ts": {
+      "before": "e9f343c4e04d37685e6ba18b6c8a42b9246430038bd37b8595e01d4dc95b56e1",
+      "after": "e9f343c4e04d37685e6ba18b6c8a42b9246430038bd37b8595e01d4dc95b56e1",
+      "edits": []
+    }
+  }
+}
