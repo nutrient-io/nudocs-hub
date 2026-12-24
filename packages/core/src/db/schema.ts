@@ -98,6 +98,84 @@ export const users = pgTable(
   ],
 );
 
+// A submission is independent of the original item. Its candidate bytes stay
+// private to the submitter and the local review queue, outside the item library.
+export type TemplateFiles = Record<
+  "listing.json" | "manifest.json" | "preview.png" | "template.html",
+  string
+>;
+export type TemplateStatus = "pending" | "changes-requested" | "rejected" | "approved" | "published";
+
+export const templateSubmissions = pgTable(
+  "template_submissions",
+  {
+    id: uuid("id").primaryKey(),
+    orgId: uuid("org_id").notNull(),
+    ownerId: uuid("owner_id").notNull(),
+    previousId: uuid("previous_id"),
+    slug: text("slug").notNull(),
+    version: text("version").notNull(),
+    digest: text("digest").notNull(),
+    files: jsonb("files").$type<TemplateFiles>().notNull(),
+    createdAt: createdAt(),
+    status: text("status").$type<TemplateStatus>().notNull().default("pending"),
+    reason: text("reason"),
+    reviewerId: uuid("reviewer_id"),
+    reviewerRef: text("reviewer_ref"),
+    reviewChecks: text("review_checks").array(),
+    reviewedAt: ts("reviewed_at"),
+    publisherId: uuid("publisher_id"),
+    publisherRef: text("publisher_ref"),
+    publicationReason: text("publication_reason"),
+    publishedAt: ts("published_at"),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    unique("template_submissions_owner_id_unique").on(t.orgId, t.ownerId, t.id),
+    unique("template_submissions_digest_unique").on(t.orgId, t.ownerId, t.digest),
+    unique("template_submissions_previous_unique").on(t.orgId, t.ownerId, t.previousId),
+    uniqueIndex("template_submissions_pending_slug")
+      .on(t.orgId, t.ownerId, t.slug)
+      .where(sql`${t.status} = 'pending'`),
+    foreignKey({
+      name: "template_submissions_owner_fk",
+      columns: [t.orgId, t.ownerId],
+      foreignColumns: [users.orgId, users.id],
+    }),
+    foreignKey({
+      name: "template_submissions_reviewer_fk",
+      columns: [t.orgId, t.reviewerId],
+      foreignColumns: [users.orgId, users.id],
+    }),
+    foreignKey({
+      name: "template_submissions_publisher_fk",
+      columns: [t.orgId, t.publisherId],
+      foreignColumns: [users.orgId, users.id],
+    }),
+    foreignKey({
+      name: "template_submissions_previous_fk",
+      columns: [t.orgId, t.ownerId, t.previousId],
+      foreignColumns: [t.orgId, t.ownerId, t.id],
+    }),
+    check(
+      "template_submissions_state",
+      sql`
+      ${t.status} IN ('pending', 'changes-requested', 'rejected', 'approved', 'published')
+      AND (${t.status} = 'published') = (${t.publishedAt} IS NOT NULL)
+      AND (${t.status} = 'published') = (${t.publisherId} IS NOT NULL)
+      AND (${t.status} = 'published') = (${t.publisherRef} IS NOT NULL)
+      AND (${t.status} = 'published') = (${t.publicationReason} IS NOT NULL)
+      AND (${t.status} = 'pending') = (${t.reviewerId} IS NULL)
+      AND (${t.status} = 'pending') = (${t.reviewerRef} IS NULL)
+      AND (${t.status} = 'pending') = (${t.reviewChecks} IS NULL)
+      AND (${t.status} = 'pending') = (${t.reviewedAt} IS NULL)
+      AND (${t.status} = 'pending') = (${t.reason} IS NULL)
+      AND ${t.reviewerId} IS DISTINCT FROM ${t.ownerId}
+      AND ${t.publisherId} IS DISTINCT FROM ${t.ownerId}
+    `,
+    ),
+  ],
+);
+
 export const agents = pgTable(
   "agents",
   {

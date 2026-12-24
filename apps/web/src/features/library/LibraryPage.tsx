@@ -24,6 +24,7 @@ import { ActionButton, SearchInput, Tag } from "../../components/ui";
 import { DATA_CLASS_LABEL, KIND_LABEL, ROLE_LABEL } from "../../lib/format";
 import { toastError, toastSuccess } from "../../lib/toasts";
 import { isEditableTarget } from "../item/useItemShortcuts";
+import { TemplateDialog } from "../templates/TemplateDialog";
 import styles from "./LibraryPage.module.css";
 import {
   coverThumbnailUrl,
@@ -483,6 +484,7 @@ export function LibraryPage({
   collectionId?: string;
 } = {}) {
   const { user, config } = useSignedIn();
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const brandName = config.brand_name ?? "NuDocs Hub";
   const queryClient = useQueryClient();
   const [isMobile, setIsMobile] = useState(readMobileViewport);
@@ -782,10 +784,14 @@ export function LibraryPage({
           </a>
         </div>
         <div className={styles.topBarRight}>
+          {config.template_drafts ? (
+            <ActionButton label="Templates" size="sm" onPress={() => setTemplatesOpen(true)} />
+          ) : null}
           <AccountMenu compact />
         </div>
       </header>
 
+      {templatesOpen ? <TemplateDialog key={user.id} onClose={() => setTemplatesOpen(false)} /> : null}
       <div className={styles.body}>
         {mobileNavOpen ? (
           <button

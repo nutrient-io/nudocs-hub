@@ -8,6 +8,8 @@ This is a sample contribution for the free [NuDocs Hub gallery](https://hub.nudo
 
 ## 1. Start with the example
 
+If your Hub has **Templates** in the library, you can also [prepare the four files in a private draft](TEMPLATE-DRAFTS.md). A review inside your Hub stays on that installation. The public contribution and gallery release steps remain separate.
+
 From the repository root, run the checker with the [project’s Node version](../.nvmrc). This check needs no dependencies, Hub installation, login or agent.
 
 ```sh

@@ -1,0 +1,211 @@
+.content,
+.summary,
+.confirm,
+.files,
+.editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.content > * {
+  min-width: 0;
+}
+.content p,
+.content li {
+  line-height: 1.5;
+  color: var(--bui-color-text-secondary);
+}
+.content a {
+  color: var(--bui-color-text-primary);
+  text-underline-offset: 3px;
+}
+.content input[type="file"] {
+  width: 100%;
+  font: inherit;
+}
+.content input[type="file"]::file-selector-button {
+  border: 1px solid var(--bui-color-border-medium);
+  background: var(--bui-color-background-primary-subtle);
+  color: var(--bui-color-text-primary);
+  padding: 8px 12px;
+  margin-right: 12px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.phase {
+  margin: 0;
+  font: var(--bui-typography-label-sm-medium-font);
+  color: var(--bui-color-text-secondary);
+  scroll-margin-top: 90px;
+}
+.phase:focus {
+  outline: none;
+}
+.summary,
+.editor {
+  padding: 16px;
+  margin: 0;
+  border: 1px solid var(--bui-color-border-subtle);
+  border-radius: 12px;
+  gap: 10px;
+}
+.summary {
+  background: var(--bui-color-background-primary-medium);
+}
+.summary ul {
+  padding-left: 20px;
+  margin: 8px 0 0;
+}
+.content summary {
+  cursor: pointer;
+}
+.actions,
+.options,
+.entry {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.actions {
+  justify-content: space-between;
+}
+.actions span {
+  font-size: 0.8125rem;
+}
+.options button,
+.entry {
+  color: var(--bui-color-text-primary);
+  font: inherit;
+  background: transparent;
+  border: 1px solid var(--bui-color-border-medium);
+  border-radius: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.entry {
+  justify-content: space-between;
+  text-align: left;
+}
+.entry:hover,
+.options button:hover {
+  background: var(--bui-color-background-primary-medium);
+}
+.options button[aria-pressed="true"] {
+  border-color: var(--ah-accent);
+  box-shadow: inset 0 0 0 1px var(--ah-accent);
+  font-weight: 600;
+}
+.options button:focus-visible,
+.entry:focus-visible,
+.number input:focus-visible,
+.number textarea:focus-visible {
+  outline: 2px solid var(--bui-color-focused-default);
+  outline-offset: 2px;
+}
+.pair,
+.row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.pair > *,
+.row > * {
+  min-width: 0;
+}
+.row {
+  grid-template-columns: minmax(0, 1fr) minmax(76px, 110px) auto;
+  align-items: end;
+  gap: 8px;
+}
+.number {
+  display: grid;
+  gap: 6px;
+  font: var(--bui-typography-label-sm-medium-font);
+}
+.number input,
+.number textarea {
+  font: var(--bui-typography-body-md-regular-font);
+  border-radius: 7px;
+  border: 1px solid var(--bui-color-border-medium);
+  width: 100%;
+  color: inherit;
+  background: var(--bui-color-background-primary-subtle);
+  padding: 8px 10px;
+  min-width: 0;
+}
+.files img {
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+}
+.files > button,
+.confirm > button {
+  justify-self: start;
+}
+.source {
+  color: inherit;
+  resize: vertical;
+  width: 100%;
+  border: 1px solid var(--bui-color-border-medium);
+  margin: 0;
+  padding: 14px;
+  white-space: pre-wrap;
+  font: 0.8rem / 1.55 monospace;
+  background: var(--bui-color-background-primary-medium);
+  max-height: 260px;
+  border-radius: 8px;
+  overflow: auto;
+}
+.confirm {
+  border-top: 1px solid var(--bui-color-border-medium);
+  padding-top: 16px;
+}
+.confirm label {
+  display: flex;
+  gap: 10px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.confirm input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--ah-accent);
+  margin: 1px 0;
+}
+.content .alert {
+  border-inline-start: 3px solid var(--ah-accent);
+  padding: 8px 12px;
+  color: var(--bui-color-text-primary);
+}
+@media (max-width: 590px) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .row {
+    grid-template-columns: minmax(0, 1fr) 72px;
+    gap: 4px;
+  }
+  .row > button {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+  .content input,
+  .content textarea {
+    font-size: 16px;
+  }
+  .content .editor,
+  .summary {
+    padding: 10px;
+  }
+  .options {
+    gap: 6px;
+  }
+  .options button {
+    font-size: 0.8rem;
+    padding: 8px;
+  }
+}

@@ -31,6 +31,7 @@ import { commentsTabTitle } from "../../lib/comments";
 import { DATA_CLASS_LABEL, KIND_LABEL, ROLE_LABEL } from "../../lib/format";
 import { toastSuccess } from "../../lib/toasts";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
+import { TemplateDialog } from "../templates/TemplateDialog";
 import { ActivityPanel } from "./ActivityPanel";
 import { ApprovalsPanel, approvalPillSummaryFromCounts, useApprovalsController } from "./ApprovalsPanel";
 import { CommentsPanel, useComments } from "./CommentsPanel";
@@ -360,10 +361,17 @@ function ItemView({
   const [pagePermissionsOpen, setPagePermissionsOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [templateVersion, setTemplateVersion] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deletePending, setDeletePending] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const anyModalOpen = sharingTab !== null || pagePermissionsOpen || shortcutsOpen || renaming || deleting;
+  const anyModalOpen =
+    sharingTab !== null ||
+    pagePermissionsOpen ||
+    shortcutsOpen ||
+    renaming ||
+    deleting ||
+    templateVersion !== null;
 
   // Listed once the Comments sidebar is first opened on this page (after item confirmation: C49),
   // and kept while toggling panels.
@@ -1080,6 +1088,18 @@ function ItemView({
                         Download original
                       </a>
                     ) : null}
+                    {config.template_drafts && owner && item.kind === "html" && shown && !itemConfirming ? (
+                      <button
+                        type="button"
+                        className={styles.titleMenuItem}
+                        onClick={() => {
+                          setTitleMenuOpen(false);
+                          setTemplateVersion(shown.id);
+                        }}
+                      >
+                        Publish as template
+                      </button>
+                    ) : null}
                     {showFilesTab && editable ? (
                       <button
                         type="button"
@@ -1518,6 +1538,13 @@ function ItemView({
         />
       ) : null}
       {shortcutsOpen ? <ShortcutsDialog canShare={owner} onClose={() => setShortcutsOpen(false)} /> : null}
+      {templateVersion && owner ? (
+        <TemplateDialog
+          key={user.id + item.id + templateVersion}
+          source={{ item_id: item.id, version_id: templateVersion }}
+          onClose={() => setTemplateVersion(null)}
+        />
+      ) : null}
       {renaming ? (
         <RenameDialog item={item} onNotFound={onNotFound} onClose={() => setRenaming(false)} />
       ) : null}
