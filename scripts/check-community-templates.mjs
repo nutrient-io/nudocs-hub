@@ -78,14 +78,16 @@ function checkHtml(bytes) {
     "Include exactly one plain inline script",
   );
   // Catch common mistakes early. Passing this lint is never permission to run a submission.
-  assert(!/<[a-z][^<>]*\son[a-z]+\s*=/i.test(html), "Use addEventListener instead of inline event handlers");
+  const markup = html.replace(/<script>[\s\S]*?<\/script>/gi, "");
+  assert(!/<[a-z][^<>]*\son[a-z]+\s*=/i.test(markup), "Use addEventListener instead of inline event handlers");
   const dependencies = [
-    /<meta\b[^>]*http-equiv|\b(?:localStorage|sessionStorage|indexedDB)\b/i,
+    /<meta\b[^>]*http-equiv|javascript:/i,
+    /\b(?:localStorage|sessionStorage|indexedDB|postMessage|RTCPeerConnection|SharedWorker|BroadcastChannel|eval)\b/,
     /\b(?:parent|top|opener|location|cookie)\s*(?:\.[\w$]|\[|=(?!=))|\bwindow\s*\.\s*open\s*\(/,
-    /<(?:iframe|object|embed|base|link|form)\b/i,
+    /<(?:iframe|object|embed|base|link|form|frame|applet)\b/i,
     /\b(?:src|srcset|poster|action|href)\s*=\s*(?!["']#[\w-]+["'])/i,
     /@import\b|url\(\s*(?!#[\w-]+\))/i,
-    /\b(?:fetch|import|XMLHttpRequest|WebSocket|EventSource|sendBeacon|Worker|postMessage)\s*\(/i,
+    /\b(?:fetch|import|XMLHttpRequest|WebSocket|EventSource|sendBeacon|Worker)\s*\(|\bimport\s*["'{*]|\b(?:import|export)\b[^;<>]*\bfrom\s*["']/i,
   ];
   assert(!dependencies.some((pattern) => pattern.test(html)), "Remove the external dependency or capability");
 }

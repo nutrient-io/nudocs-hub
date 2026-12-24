@@ -107,7 +107,7 @@ test("accept ordinary prose and variables alongside a same-page link", (t) => {
   const f = fixture(t);
   const source = readFileSync(new URL("template.html", example), "utf8")
     .replace("<main>", '<main><p>Choose a location. Location (city)</p><a href="#guests">Skip to guests</a>')
-    .replace("<script>", "<script>let once = false;");
+    .replace("<script>", "<script>const rows=[]; for(let i=0;i<rows.length;i++){ let once = false; }");
   assert(source.includes("Choose a location."));
   f.write("template.html", source);
   f.json("manifest.json", (m) => {
@@ -139,6 +139,10 @@ test("check both digests and flag unsupported references without running the fil
     "localStorage",
     "parent.document",
     "fetch(",
+    "new RTCPeerConnection()",
+    "new SharedWorker()",
+    "new BroadcastChannel()",
+    'eval("1")',
     '<button onclick="update()">Refresh</button>',
   ]) {
     f.write("template.html", source + extra);
