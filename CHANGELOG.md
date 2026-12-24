@@ -10,6 +10,18 @@ and NuDocs Hub follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-24 - HTML parser security update
+
+### Security
+
+- Updated the sandbox's HTML parser from parse5 7.3.0 to 8.1.1 to address [GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84). A malformed document could cause the parser to stop responding.
+
+### Upgrade
+
+- Back up the database and document storage together before upgrading. No database migration is required when moving from Hub 0.1.4.
+- To roll back, restore the 0.1.4 image and its configuration with matching storage. This also restores the older parser.
+- CLI 0.1.1 pins Hub 0.1.4 by digest. Restarting a CLI-managed stack or pulling the latest image does not update that stack.
+
 ## [0.1.5-beta.1] - 2026-12-21 - HTML parser security update
 
 ### Security
