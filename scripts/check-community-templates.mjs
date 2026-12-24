@@ -78,11 +78,14 @@ function checkHtml(bytes) {
     "Include exactly one plain inline script",
   );
   // Catch common mistakes early. Passing this lint is never permission to run a submission.
-  // A commented marker is not the required script. Never let it hide a live tag.
-  const markup = html.replace(/<!--[\s\S]*?-->/g, "");
-  assert(/<script>[\s\S]*?<\/script>/i.test(markup), "Include an active inline script");
-  const tags = markup.replace(/<script>[\s\S]*?<\/script>/gi, "");
-  assert(!/<[a-z][^<>]*\son[a-z]+\s*=/i.test(tags), "Use addEventListener instead of inline event handlers");
+  // Inspect the original text. Comments must never remove neighboring tags
+  // from the check. Comparisons inside the one script are not HTML tags.
+  const script = /<script>[\s\S]*?<\/script>/i.exec(html);
+  const before = html.slice(0, script.index);
+  assert(before.lastIndexOf("<!--") <= before.lastIndexOf("-->"), "Use an active inline script");
+  const after = html.slice(script.index + script[0].length);
+  const handler = /<[a-z][^<>]*\son[a-z]+\s*=/i;
+  assert(!handler.test(before) && !handler.test(after), "Use addEventListener instead of inline event handlers");
   const dependencies = [
     /<meta\b[^>]*http-equiv|javascript:/i,
     /\b(?:localStorage|sessionStorage|indexedDB|postMessage|RTCPeerConnection|SharedWorker|BroadcastChannel|eval)\b/,

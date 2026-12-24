@@ -144,6 +144,7 @@ test("check both digests and flag unsupported references without running the fil
     "new BroadcastChannel()",
     'eval("1")',
     '<button onclick="update()">Refresh</button>',
+    '<!--><button onclick="update()">Refresh</button>-->',
     '<a href="javascript:void(0)">Action</a>',
     "<frame>",
     "<applet>",
@@ -163,10 +164,7 @@ test("check both digests and flag unsupported references without running the fil
 
 test("commented script markers cannot mask a real event attribute", (t) => {
   const f = fixture(t);
-  const html = readFileSync(new URL("template.html", example), "utf8").replace(
-    /<script>[\s\S]*?<\/script>/,
-    '<!-- <script> --><button onclick="update()">Refresh</button><!-- </script> -->',
-  );
+  const html = '<!doctype html><style>button{padding:1em}</style><!-- <script> --><button onclick="update()">Refresh</button><!-- </script> -->';
   f.write("template.html", html);
   f.json("manifest.json", (m) => {
     m.preview.sha256 = m.payload.sha256 = createHash("sha256").update(html).digest("hex");
