@@ -100,13 +100,15 @@ and by hand (`workflow_dispatch`, once the file is on `main`). A change only to 
 hand when one could matter. The filter compares a push with the branch's previous tip, so a
 later push that touches no filtered path leaves the new head without a run: before merging,
 run it by hand on that head or make the last push touch a filtered path. `test:controls` gates
-the job. The suite itself (`test:isolation`)
-runs after it as a report only: its exit code is ignored, because it fails on purpose and
-its Linux results are not pinned yet. The job uploads `test-reports/controls/` (the controls
-table and each run's JSON) and `test-results/results.json` as the artifact
-`sandbox-isolation-reports`; the Linux baseline is to be pinned from that file in a later
-change. That file is checked, though its results are not
-(`scripts/check-report.ts`): if it is missing, does not parse, has an error outside any test or
+the job. Six jobs run it as `--shard n/6` (`scripts/controls-shard.ts` splits the rows), and
+`isolation-controls` joins them with `--merge`: it fails unless every row ran exactly once and
+every claimed static test was breached in some shard. The suite itself (`test:isolation`)
+runs beside them as a report only, in two jobs by browser engine: its exit code is ignored, because it fails on purpose and
+its Linux results are not pinned yet. The job uploads the controls
+table, each run's JSON and the suite's `results-chromium.json` and `results-firefox-webkit.json`,
+in a `part-*` folder for each job, as the artifact `sandbox-isolation-reports`; the Linux baseline is to be pinned from those files in a later
+change. Those files are checked, though their results are not
+(`scripts/check-report.ts`): if one is missing, does not parse, has an error outside any test or
 has no results for a project, the job fails with an "Isolation suite report unusable"
 annotation, and the reports are still uploaded. Every recorded result below is from macOS
 unless it is marked Linux CI. A control whose expected test does not pass at baseline on Linux
@@ -533,7 +535,8 @@ e2e/static.spec.ts        S-cal.*, S1-S5 — new
 e2e/bridge.spec.ts        B1-B11, the bridge relay (Milestone 6)
 test/bridge-*.test.ts     the relay's unit tests: protocol, page script, shim, broker
 scripts/controls.ts       negative-control runner (test:controls)
+scripts/controls-shard.ts splits its rows over CI jobs and joins the results
 scripts/controls-lib.ts   what a run proved: completed-run checks, credited failures, verdicts
 scripts/controls-bridge.ts  the relay's breach patterns and rows (spread into controls.ts; test/controls-bridge.test.ts)
-scripts/check-report.ts   CI: is the report-only suite run's results.json usable
+scripts/check-report.ts   CI: are the report-only suite runs' results-*.json usable
 ```
