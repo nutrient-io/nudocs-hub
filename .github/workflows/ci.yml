@@ -108,6 +108,11 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
+      # The CLI suite builds the Go binary it drives.
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: packages/cli/go.mod
+          cache-dependency-path: packages/cli/go.sum
       - name: pnpm (the version in package.json's packageManager)
         run: corepack enable
       - run: node scripts/check-oss-hygiene.mjs
