@@ -78,8 +78,8 @@ func localDocker(ctx context.Context) dockerCommand {
 			if errors.As(err, &exit) {
 				msg := string(exit.Stderr)
 				switch {
-				case strings.Contains(msg, "address pools"):
-					return "", errors.New("no Docker address pool available; use nhub up --subnet with an unused private /24")
+				case poolExhaustion(msg):
+					return "", errAddressPools
 				case strings.Contains(msg, "port is already allocated"):
 					return "", errors.New("port in use; choose another with nhub up --port")
 				case strings.Contains(msg, "unauthorized") || strings.Contains(msg, "pull access denied"):
@@ -314,6 +314,10 @@ func (c *cli) showLocalDestination(origin string) {
 }
 
 func (c *cli) local(action string, args []string, run dockerCommand) error {
+	return c.localWithRoutes(action, args, run, localHostPrefixes)
+}
+
+func (c *cli) localWithRoutes(action string, args []string, run dockerCommand, host hostPrefixes) error {
 	spec := map[string]string{"up": "port subnet upgrade! verbose!", "doctor": "port verbose!", "stop": "verbose!"}[action]
 	o, err := parse(args, spec)
 	if err != nil {
@@ -403,10 +407,22 @@ func (c *cli) local(action string, args []string, run dockerCommand) error {
 		if !changed && o.has("upgrade") {
 			return errors.New("no pending stack change. Use nhub up")
 		}
+		if !s.Started && !running && s.Subnet != "" && !o.has("subnet") {
+			if err := s.checkPendingSubnet(run, host); err != nil {
+				return err
+			}
+		}
 		if action == "doctor" {
-			c.out("Docker and Compose available. Local storage checks passed. Image availability and Docker address pools are checked at startup.\n")
+			c.out("Docker and Compose available. Local storage checks passed. Image availability is checked at startup.\n")
 			if !running {
-				c.out("Local Hub is stopped. Port %d is available. Run nhub up --port %d.\n", port, port)
+				c.out("Local Hub is stopped. Port %d is available.\n", port)
+				if !s.Started && s.Subnet == "" {
+					if warning := s.poolWarning(run, host); warning != "" {
+						c.note("Warning: %s\n", warning)
+						return nil
+					}
+				}
+				c.out("Run nhub up --port %d.\n", port)
 				return nil
 			}
 		} else {
@@ -423,7 +439,23 @@ func (c *cli) local(action string, args []string, run dockerCommand) error {
 			}
 			fresh = false
 			c.note("Starting local Hub %s on port %d. The first run may pull public images.\n", s.Project, port)
-			if _, err := s.compose(run, "up", "--no-build", "-d", "--wait", "--wait-timeout", "120"); err != nil {
+			start := func() error {
+				_, err := s.compose(run, "up", "--no-build", "-d", "--wait", "--wait-timeout", "120")
+				return err
+			}
+			err = start()
+			if errors.Is(err, errAddressPools) {
+				if s.Started || running || changed || s.Subnet != "" {
+					return fmt.Errorf("%w. Kept the existing network settings. Check the project before retrying:\n  nhub doctor --verbose --port %d", err, port)
+				}
+				if err := c.recoverPool(&s, run, dir, host); err != nil {
+					return err
+				}
+				if err = start(); err != nil {
+					return fmt.Errorf("private subnet retry failed: %w. After resolving the error, run:\n  nhub up --port %d", err, port)
+				}
+			}
+			if err != nil {
 				return err
 			}
 			if err := checkLocalPort(port, true); err != nil {

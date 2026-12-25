@@ -1,5 +1,12 @@
 # NuDocs Hub CLI release notes
 
+## [0.1.3]
+
+- `nhub doctor` warns before first startup when Docker's reported IPv4 pools look full. The check is read-only.
+- If Docker runs out of automatic network addresses on first startup, `nhub up` checks Docker, host interfaces and IPv4 routes, then retries once with a non-overlapping private `/24`. It keeps your project, port and volumes. It leaves established projects and explicit subnet choices alone.
+- When the CLI cannot verify a route, it offers a command for manual review where possible. If it cannot identify a candidate, it explains how to retry after restoring network capacity. [Docker troubleshooting](README.md#local-troubleshooting-and-upgrades)
+- The local server remains Hub 0.1.5. Projects created with CLI 0.1.2 use the same stack definition. The reviewed-template commands require a compatible Hub with a configured catalog. [Template requirements](README.md#prepare-a-reviewed-html-template)
+
 ## [0.1.2]
 
 - The local stack targets Hub 0.1.5. For a CLI 0.1.1 project, stop Hub and back up both volumes and `local/stack.json` together before running `nhub up --upgrade`. Run `nhub doctor` with CLI 0.1.2 to see the target Hub version first. On a stopped project, `nhub up --upgrade` accepts possible migrations immediately. [Upgrade and restore instructions](README.md#local-troubleshooting-and-upgrades).
