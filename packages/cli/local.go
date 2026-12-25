@@ -24,7 +24,7 @@ import (
 var localCompose string
 
 // Keep this health check in sync with the pinned public index in local-compose.yaml.
-const localHubVersion = "0.1.4"
+const localHubVersion = "0.1.5"
 
 type localStack struct {
 	Project  string `json:"project"`
@@ -398,7 +398,7 @@ func (c *cli) local(action string, args []string, run dockerCommand) error {
 		template := fmt.Sprintf("%x", sha256.Sum256([]byte(localCompose)))
 		changed := !fresh && s.Template != template
 		if changed && (!o.has("upgrade") || running) {
-			return errors.New("local stack definition changed or is unknown. Stop with nhub stop, back up both volumes, review the release notes and run nhub up --upgrade to accept possible database migrations")
+			return fmt.Errorf("local stack definition changed or is unknown. Before switching to Hub %s, run nhub stop, back up both volumes and local/stack.json, then review the release notes. Run nhub up --upgrade to accept possible database migrations", localHubVersion)
 		}
 		if !changed && o.has("upgrade") {
 			return errors.New("no pending stack change. Use nhub up")

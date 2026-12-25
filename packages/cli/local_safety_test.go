@@ -114,6 +114,11 @@ func TestLocalRequiresApprovalOnChange(t *testing.T) {
 	if err := c.local("up", nil, f.docker); err == nil || !strings.Contains(err.Error(), "--upgrade") || f.up != 1 {
 		t.Fatal("silent template change")
 	}
+	if err := c.local("doctor", nil, f.docker); err == nil ||
+		!strings.Contains(err.Error(), "Hub "+localHubVersion) ||
+		!strings.Contains(err.Error(), "stack.json") || !strings.Contains(err.Error(), "both volumes") {
+		t.Fatalf("missing upgrade target or backup guidance: %v", err)
+	}
 	if err := c.local("up", []string{"--upgrade"}, f.docker); err == nil || f.up != 1 {
 		t.Fatal("upgraded while running")
 	}
@@ -142,7 +147,7 @@ func TestPinnedLocalTemplate(t *testing.T) {
 	for _, fragment := range []string{
 		"postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6\n",
 		"BLOB_VOLUME_ROOT: /var/lib/nudocs-hub/blobs\n",
-		"ghcr.io/nutrient-io/nudocs-hub-oss@sha256:a77c5ee66ff63a6339e470e15bff803a55d270c3493d632fb87344b5bda97dba\n",
+		"ghcr.io/nutrient-io/nudocs-hub-oss@sha256:378a3989bc6b238ec5cbde998decc4e38047b33e9865a3fcead8c137c101f2cb\n",
 	} {
 		if !strings.Contains(localCompose, fragment) {
 			t.Errorf("missing pinned setting %q", fragment)
@@ -153,9 +158,9 @@ func TestPinnedLocalTemplate(t *testing.T) {
 func TestLocalRejectsOtherHubVersion(t *testing.T) {
 	f, c := newLocalFixture(t)
 	f.server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"ok":true,"version":"0.1.3"}`))
+		_, _ = w.Write([]byte(`{"ok":true,"version":"0.1.4"}`))
 	})
-	if err := c.local("up", []string{"--port", f.port}, f.docker); err == nil || !strings.Contains(err.Error(), "0.1.4") {
+	if err := c.local("up", []string{"--port", f.port}, f.docker); err == nil || !strings.Contains(err.Error(), "0.1.5") {
 		t.Fatalf("expected a pinned-version mismatch, got %v", err)
 	}
 	if err := c.local("doctor", nil, f.docker); err == nil {

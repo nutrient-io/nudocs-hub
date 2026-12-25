@@ -1,6 +1,6 @@
 # Local evaluation only. Embedded in nhub so the current directory and
 # downloaded scripts cannot control the stack. Keep aligned with the
-# published 0.1.4 docker-compose.local.yml, excluding cloud integrations.
+# published 0.1.5 docker-compose.local.yml, excluding cloud integrations.
 services:
   postgres:
     image: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
@@ -18,7 +18,7 @@ services:
       retries: 10
   hub:
     restart: "no"
-    image: ghcr.io/nutrient-io/nudocs-hub-oss@sha256:a77c5ee66ff63a6339e470e15bff803a55d270c3493d632fb87344b5bda97dba
+    image: ghcr.io/nutrient-io/nudocs-hub-oss@sha256:378a3989bc6b238ec5cbde998decc4e38047b33e9865a3fcead8c137c101f2cb
     depends_on:
       postgres:
         condition: service_healthy
