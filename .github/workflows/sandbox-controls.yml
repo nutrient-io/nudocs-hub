@@ -94,7 +94,7 @@ jobs:
         if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: sandbox-controls-${{ matrix.shard }}
+          name: part-controls-${{ matrix.shard }}
           path: packages/sandbox/test-reports/controls/
           if-no-files-found: warn
           retention-days: 7
@@ -146,7 +146,7 @@ jobs:
         if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: sandbox-isolation-${{ matrix.engines }}
+          name: part-isolation-${{ matrix.engines }}
           path: packages/sandbox/test-results/results-${{ matrix.engines }}.json
           if-no-files-found: warn
           retention-days: 7
@@ -168,9 +168,9 @@ jobs:
       - name: Collect what the jobs above found
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: sandbox-*
+          # Not the bundle uploaded below: a re-run of the failed jobs would find the last one.
+          pattern: part-*
           path: packages/sandbox/test-reports/controls
-          merge-multiple: true
       # Fails when a row is missing, ran twice or failed, and when no control in any shard
       # breaches a claimed static test.
       - name: Every control ran once, and every claimed static test is breached by one

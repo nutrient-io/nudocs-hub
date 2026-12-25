@@ -20,7 +20,7 @@
 //   node --import tsx scripts/controls.ts --merge <directory of controls-shard-*.json>
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { BRIDGE_BREACHES, BRIDGE_ROWS } from "./controls-bridge.js";
 import { type Breaches, cell, judgeRow, type Result, type Row, readRun } from "./controls-lib.js";
 import { mergeShards, parseShard, planShards, type ShardReport } from "./controls-shard.js";
@@ -282,7 +282,10 @@ const judged: ShardReport["rows"] = [];
 lines.push("| switch | scope | expected to newly fail | actually newly failed | verdict |");
 lines.push("|---|---|---|---|---|");
 if (mergeDir !== undefined) {
-  const files = readdirSync(mergeDir).filter((f) => /^controls-shard-\d+\.json$/.test(f));
+  // Each shard's files stay in a folder of their own: shards that share a baseline name it alike.
+  const files = readdirSync(mergeDir, { recursive: true, encoding: "utf8" }).filter((f) =>
+    /^controls-shard-\d+\.json$/.test(basename(f)),
+  );
   const merged = mergeShards(
     ROWS,
     files.map((f) => JSON.parse(readFileSync(join(mergeDir, f), "utf8")) as ShardReport),
