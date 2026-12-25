@@ -1,4 +1,5 @@
-# Typecheck, lint and the test suites, on the services of docker-compose.yml.
+# Typecheck, lint and the test suites, on the services of docker-compose.yml (with
+# docker-compose.ci.yml, which keeps the throwaway CI Postgres in memory).
 #
 # - Runs on every pushed commit, so a run tests exactly the commit it is attached to (a
 #   `pull_request` run would test a merge with main instead). A receipt can therefore name a
@@ -9,6 +10,9 @@
 # - Actions are pinned to commit shas; the comment beside each names the release it is.
 # - Not run here: the sandbox isolation suite (`pnpm test:isolation`). It fails on purpose on
 #   the known interactive-mode findings (docs/ARCHITECTURE.md), so its exit code cannot gate.
+# - "Typecheck, lint, tests" and "Hub tests" are required by name on main and by
+#   scripts/release_channels.py. Each is a gate: it runs after the jobs that do its work, also when
+#   one of them failed, and passes only when all of them succeeded.
 # - The browser tests run in Chromium and Firefox. Both browsers enforce Cross-Origin-Opener-Policy
 #   under Playwright 1.65.1 (see docs/ARCHITECTURE.md).
 name: CI
@@ -30,10 +34,11 @@ concurrency:
 env:
   # The Node version of the image (Dockerfile) and of local development (.nvmrc says 22).
   NODE_VERSION: 22.24.0
+  COMPOSE_FILE: docker-compose.yml:docker-compose.ci.yml
 
 jobs:
-  checks:
-    name: Typecheck, lint, tests
+  static:
+    name: Typecheck, lint, build
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -89,25 +94,63 @@ jobs:
           grep -q '"nutrientViewers": false' apps/web/dist/viewer-edition.json
           test -z "$(find apps/web/dist \( -iname "*nutrient*" -o -iname "*pspdfkit*" -o -iname "*baseline*" -o -iname "*document-authoring*" \) -print -quit)"
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+
+  # Every workspace test suite except @artifact-hub/hub, which has jobs of its own below.
+  package-tests:
+    name: Package tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      # The CLI suite builds the Go binary it drives.
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: packages/cli/go.mod
+          cache-dependency-path: packages/cli/go.sum
+      - name: pnpm (the version in package.json's packageManager)
+        run: corepack enable
+      - run: node scripts/check-oss-hygiene.mjs
+      - run: pnpm install --frozen-lockfile
       - name: Postgres 16, PgBouncer and the object store
         id: services
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         # All Compose test images are public. Keep runner Docker Hub credentials out of these pulls.
         env:
           DOCKER_CONFIG: ${{ runner.temp }}/docker-public
         run: pnpm db:up
-      # Run all workspace test suites except @artifact-hub/hub here; hub tests run in parallel in
-      # the hub-tests job so core (2.5m) and hub (3.5m) execute concurrently.
       - run: pnpm -r --filter '!artifact-hub' --filter '!@artifact-hub/hub' --if-present test
-        if: ${{ !cancelled() && steps.services.outcome == 'success' }}
       - name: Service logs
         if: ${{ failure() && steps.services.outcome != 'skipped' }}
         run: docker compose logs --no-color --tail 200
 
-  hub-tests:
-    name: Hub tests
+  checks:
+    name: Typecheck, lint, tests
+    needs: [static, package-tests]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job this check stands for succeeded
+        env:
+          STATIC: ${{ needs.static.result }}
+          PACKAGE_TESTS: ${{ needs.package-tests.result }}
+        run: |
+          echo "static=${STATIC} package-tests=${PACKAGE_TESTS}"
+          [[ "${STATIC}" == "success" && "${PACKAGE_TESTS}" == "success" ]]
+
+  hub-shards:
+    name: Hub tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -122,13 +165,28 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Postgres 16, PgBouncer and the object store
         id: services
+        # All Compose test images are public. Keep runner Docker Hub credentials out of these pulls.
         env:
           DOCKER_CONFIG: ${{ runner.temp }}/docker-public
         run: pnpm db:up
-      - run: pnpm --filter @artifact-hub/hub test
+      - run: pnpm --filter @artifact-hub/hub test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - name: Service logs
         if: ${{ failure() && steps.services.outcome != 'skipped' }}
         run: docker compose logs --no-color --tail 200
+
+  hub-tests:
+    name: Hub tests
+    needs: [hub-shards]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job this check stands for succeeded
+        env:
+          HUB_SHARDS: ${{ needs.hub-shards.result }}
+        run: |
+          echo "hub-shards=${HUB_SHARDS}"
+          [[ "${HUB_SHARDS}" == "success" ]]
 
   e2e:
     name: Browser tests (${{ matrix.browser }} ${{ matrix.shard }})
