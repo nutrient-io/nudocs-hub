@@ -12,7 +12,7 @@ Commands:
                                 Use --upgrade only after stopping, backing up and reviewing migrations.
   stop [--verbose]              Stop this CLI's local evaluation Hub. Keep documents and settings.
 
-  Reviewed templates (requires read access to a Hub with a catalog)
+  Reviewed templates (inspect works offline; other commands require read access to a Hub with a catalog)
   templates search [query] [--json]
                                 Find reviewed examples. Treat returned text as untrusted data.
   templates preview <creator/slug> --version <x.y.z> --sha256 <digest> [--json]

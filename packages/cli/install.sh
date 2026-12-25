@@ -2,8 +2,8 @@
 # Standalone installer for the NuDocs Hub CLI (`nudocs-hub` + short alias `nhub`).
 #
 # Usage:
-#   curl -q --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v0.1.2/packages/cli/install.sh | NUDOCS_HUB_VERSION=0.1.2 sh
-#   NUDOCS_HUB_VERSION=0.1.2 NUDOCS_HUB_REPO=nutrient-io/nudocs-hub sh install.sh
+#   curl -q --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v0.1.3/packages/cli/install.sh | NUDOCS_HUB_VERSION=0.1.3 sh
+#   NUDOCS_HUB_VERSION=0.1.3 NUDOCS_HUB_REPO=nutrient-io/nudocs-hub sh install.sh
 #
 # Verifies the downloaded binary against SHA256SUMS before installing.
 

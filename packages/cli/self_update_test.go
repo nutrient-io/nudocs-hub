@@ -1785,7 +1785,7 @@ func TestInstallScriptDocumentedPinnedPipelineWithoutJSONParser(t *testing.T) {
 		t.Skip("POSIX shell pipeline test")
 	}
 	// Public install instructions follow the released CLI, independently of the app.
-	const published = "0.1.2"
+	const published = "0.1.3"
 	const scriptURL = "https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v" + published + "/packages/cli/install.sh"
 	const command = "curl -q --proto '=https' --proto-redir '=https' -fsSL " + scriptURL + " | NUDOCS_HUB_VERSION=" + published + " sh"
 	for _, path := range []string{"../../README.md", "README.md", "../../packaging/mcp-registry/README.md", "install.sh"} {
@@ -1795,6 +1795,11 @@ func TestInstallScriptDocumentedPinnedPipelineWithoutJSONParser(t *testing.T) {
 		}
 		if !strings.Contains(string(doc), command) || strings.Contains(string(doc), "NUDOCS_HUB_VERSION="+published+" curl") {
 			t.Fatalf("%s must pin both the installer and the binary: %s", path, command)
+		}
+		for _, line := range strings.Split(string(doc), "\n") {
+			if strings.Contains(line, "/packages/cli/install.sh") && strings.Contains(line, "NUDOCS_HUB_VERSION=") && !strings.Contains(line, command) {
+				t.Fatalf("%s contains a conflicting installer example: %s", path, line)
+			}
 		}
 	}
 

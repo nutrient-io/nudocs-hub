@@ -2,13 +2,13 @@
 
 The [application workflow](../.github/workflows/release-channels.yml) builds and publishes `ghcr.io/nutrient-io/nudocs-hub-oss` in this repository. The [CLI workflow](../.github/workflows/cli-publish.yml) has its own controls and no package write permission. Both use owner dispatch from public `main` and default to disabled. The legacy files preserve workflow IDs. Older tags can still run earlier publishers until those IDs are disabled.
 
-These examples use the published Hub 0.1.5 and CLI 0.1.2 releases. Check the live release inventory and all signed tags before choosing the next version.
+These examples use the published Hub 0.1.5 and CLI 0.1.3 releases. Check the live release inventory and all signed tags before choosing the next version.
 
 | Channel | Example signed tag | Mutable reference | Required switches |
 | --- | --- | --- | --- |
 | Application beta | `v0.1.5-beta.1` | `beta` | `ENABLE_OSS_CHANNELS` |
 | Application stable | `v0.1.5` | `latest` | `ENABLE_OSS_CHANNELS` and `ENABLE_OSS_STABLE` |
-| Standalone CLI | `cli-v0.1.2` | Optional CLI bucket manifest | `ENABLE_CLI_RELEASES` |
+| Standalone CLI | `cli-v0.1.3` | Optional CLI bucket manifest | `ENABLE_CLI_RELEASES` |
 
 Pin exact versions or index digests for self-hosted deployments. Only the latest stable version line is supported.
 
