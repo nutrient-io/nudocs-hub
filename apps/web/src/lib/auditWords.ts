@@ -187,6 +187,8 @@ function attemptWords(e: AuditEvent, ctx: WordingContext): string {
       return "decide an approval";
     case "approval.cancel":
       return "cancel an approval request";
+    case "approval.alerts":
+      return "manage version alerts";
     case "guest.invite":
       return "create an external guest link";
     case "guest.revoke":
@@ -618,6 +620,8 @@ export function describeEvent(e: AuditEvent, ctx: WordingContext): string {
         : `${who} requested changes on ${versionWords(e, ctx)}`;
     case "approval.cancel":
       return `${who} cancelled an approval request on ${versionWords(e, ctx)}`;
+    case "approval.alerts":
+      return `${who} managed their version alerts`;
     case "guest.invite":
       return `${who} created an external guest link`;
     case "guest.revoke":

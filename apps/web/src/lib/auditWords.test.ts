@@ -1203,6 +1203,7 @@ describe("DOCX editing events (Milestone 5, Section 9.10)", () => {
   });
 
   it("describes version approval events", () => {
+    expect(describeEvent(ev({ action: "approval.alerts" }), ctx)).toBe("Alice managed their version alerts");
     expect(
       describeEvent(
         ev({ action: "approval.request", version_id: "ver_1", detail: { approvalId: "apr_1" } }),

@@ -31,6 +31,8 @@ import {
   renditions,
   slackInboundQueue,
   users,
+  versionAlertMutes,
+  versionAlerts,
   versionApprovals,
   versionBlobs,
   versions,
@@ -1551,6 +1553,8 @@ export async function deleteItem(
     await tx
       .delete(slackInboundQueue)
       .where(and(eq(slackInboundQueue.orgId, item.orgId), eq(slackInboundQueue.itemId, item.id)));
+    await tx.delete(versionAlertMutes).where(eq(versionAlertMutes.itemId, item.id));
+    // Deleting the underlying approvals also clears this item's version alerts.
     await tx.delete(versionApprovals).where(eq(versionApprovals.itemId, item.id));
     await tx.delete(guestInvites).where(eq(guestInvites.itemId, item.id));
     const removedCollections = await tx
@@ -1727,13 +1731,22 @@ export function waitingThreadConditionSql(userId: string) {
  *  1. Pending formal approval assigned to `actor.userId` on the item's current version (viewer+);
  *  2. Caller holds commenter+ rank and at least one open thread is waiting on `actor.userId`;
  *  3. Caller owns an HTML item whose current version declares capabilities with zero grants yet.
+ *  4. The signed-in person has an outstanding new-version alert.
  */
 export function itemNeedsReviewSql(actor: Actor) {
   if (!actor.userId) return sql`FALSE`;
   const uid = actor.userId;
   const commenterRank = roleRankSql(actor, { includeLink: false });
+  const hasAlert =
+    actor.agentKind === null
+      ? sql`EXISTS (
+    SELECT 1 FROM ${versionAlerts} alert
+    WHERE alert.org_id = ${items.orgId} AND alert.item_id = ${items.id}
+      AND alert.reviewer_user_id = ${uid}
+  )`
+      : sql`FALSE`;
   return sql`(
-    EXISTS (
+    ${hasAlert} OR EXISTS (
       SELECT 1 FROM ${versionApprovals} va
       WHERE va.org_id = ${items.orgId}
         AND va.item_id = ${items.id}

@@ -884,6 +884,42 @@
   border-color: var(--bui-color-border-strong);
 }
 
+.versionAlerts {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  font: var(--bui-typography-body-sm-regular-font);
+  color: var(--bui-color-text-secondary);
+}
+
+.versionAlert {
+  width: 100%;
+  border-top: 1px solid var(--bui-color-border-subtle);
+  padding-top: 6px;
+}
+
+.versionAlert p {
+  overflow-wrap: anywhere;
+  margin: 4px 0;
+}
+
+.alertActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.versionLink {
+  color: var(--bui-color-text-interactive-enabled);
+  font-weight: 600;
+  padding: 6px 0;
+}
+
+.versionMessage {
+  color: var(--bui-color-text-helper);
+}
+
 .waitingThreadList {
   display: flex;
   flex-direction: column;
