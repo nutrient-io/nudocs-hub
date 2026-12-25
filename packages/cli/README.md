@@ -4,10 +4,10 @@ Use `nudocs-hub` or its short alias `nhub` to talk to your Hub over HTTP.
 
 ## Install
 
-[CLI 0.1.2](https://github.com/nutrient-io/nudocs-hub/releases/tag/cli-v0.1.2) starts **Hub 0.1.5** for new local projects. If you already use `nhub up` with CLI 0.1.1, [stop Hub and back up your project before upgrading](#local-troubleshooting-and-upgrades). See the [CLI release notes](CHANGELOG.md).
+[CLI 0.1.3](https://github.com/nutrient-io/nudocs-hub/releases/tag/cli-v0.1.3) starts **Hub 0.1.5** for new local projects. If you already use `nhub up` with CLI 0.1.1, [stop Hub and back up your project before upgrading](#local-troubleshooting-and-upgrades). See the [CLI release notes](CHANGELOG.md).
 
 ```sh
-curl -q --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v0.1.2/packages/cli/install.sh | NUDOCS_HUB_VERSION=0.1.2 sh
+curl -q --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v0.1.3/packages/cli/install.sh | NUDOCS_HUB_VERSION=0.1.3 sh
 export PATH="$HOME/.local/bin:$PATH"
 nhub --version
 ```
@@ -16,7 +16,7 @@ The installer selects a binary for your machine, verifies its SHA-256 checksum a
 
 ### Manual download
 
-Open the [CLI 0.1.2 release](https://github.com/nutrient-io/nudocs-hub/releases/tag/cli-v0.1.2) and download `SHA256SUMS` and the matching binary. Filenames follow `nudocs-hub-<linux|darwin|windows>-<amd64|arm64>`, with `.exe` on Windows. Use `darwin` for macOS and `amd64` for x86-64.
+Open the [CLI 0.1.3 release](https://github.com/nutrient-io/nudocs-hub/releases/tag/cli-v0.1.3) and download `SHA256SUMS` and the matching binary. Filenames follow `nudocs-hub-<linux|darwin|windows>-<amd64|arm64>`, with `.exe` on Windows. Use `darwin` for macOS and `amd64` for x86-64.
 
 Compare the downloaded binary's SHA-256 digest with its entry in `SHA256SUMS`. On Linux or macOS, rename it to `nhub`, run `chmod +x nhub`, and put it in a directory on your PATH. On Windows, rename it to `nhub.exe` and place it on your PATH.
 
@@ -54,7 +54,7 @@ Open the URL, select a figure and pin a comment asking for the source of the num
 
 - `nhub doctor` checks Docker, Compose, storage ownership and the free port or running Hub. It starts no services and never sends credentials. For a running service it reads the saved destination locally. Docker checks network pool capacity and image availability at startup.
 - `nhub up` pulls the public NuDocs Hub multi-architecture image by digest and PostgreSQL 16 Alpine on first use. It checks the reported Hub version before suggesting a login. It binds the Hub to IPv4 loopback and keeps PostgreSQL off the host network. This stack ignores inherited Hub image overrides, cloud conversion keys and project overrides. There is no update check or usage telemetry in these commands.
-- Repeating `nhub up` reuses your managed stack. If another service occupies the port, run `nhub up --port 8181` and sign in at the printed URL. Stop a running managed Hub before changing ports. With CLI 0.1.2, if Docker has exhausted its address pools, choose an unused private IPv4 `/24` that does not overlap local, VPN or Docker routes and supply it with `--subnet` on initial setup.
+- Repeating `nhub up` reuses your managed stack. If another service occupies the port, run `nhub up --port 8181` and sign in at the printed URL. Stop a running managed Hub before changing ports. See [Docker address pool recovery](#local-troubleshooting-and-upgrades) if the first start fails.
 - `nhub stop` stops only the managed project and retains both volumes. Starting it again restores the same documents. This CLI does not adopt existing Compose stacks. The separate `local/stack.json` beside your CLI configuration stores the random project name, engine identifier, port and optional subnet. Keep that file and the original Docker volumes together. A changed engine, missing storage or an unexpected attachment requires investigation before reuse.
 - Use a local Docker socket or named pipe. The CLI connects directly to loopback for HTTP requests to `localhost` and `*.localhost`, preserving the host header even with a corporate proxy. HTTP requests to `hub.localhost` use IPv4 only. Browser sign-in also needs a browser that treats these hostnames as local.
 
@@ -62,12 +62,7 @@ Open the URL, select a figure and pin a comment asking for the source of the num
 
 **Docker address pools in CLI 0.1.3**
 
-The installer at the top of this page still selects 0.1.2. To try 0.1.3 before release, use the [source build](#build-and-test). Once the CLI 0.1.3 release is published and verified, you can install it on macOS or Linux with the following command.
-
-```sh
-curl -q --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v0.1.3/packages/cli/install.sh | NUDOCS_HUB_VERSION=0.1.3 sh
-nhub --version
-```
+[Install CLI 0.1.3](#install) and confirm `nhub --version` prints `hub 0.1.3`.
 
 Run `nhub doctor` and then `nhub up`. You can keep the same local project when moving from CLI 0.1.2 to 0.1.3. The embedded Hub 0.1.5 image and Compose definition are unchanged, so this update needs no `--upgrade`.
 
@@ -75,25 +70,25 @@ Run `nhub doctor` and then `nhub up`. You can keep the same local project when m
 - If Docker reports exhausted automatic addresses, `up` tries one additional time on a private `/24` after checking Docker networks, host interfaces and visible routes, including VPN routes. It prints and saves the selected subnet. It never prunes networks or edits Docker settings. It does not change the subnet on an established project, an upgrade or an explicit `--subnet` request.
 - Connect your usual VPN before starting. Routes can change later. If route information is incomplete, check the proposed subnet against your LAN, VPN and Docker ranges before using the printed command. Linux needs `ip` from iproute2 with JSON support for automatic selection. If no candidate is available, restore network capacity or ask your network administrator for an unused private IPv4 `/24`. Avoid deleting other projects' networks.
 
-**Earlier versions**
+**Existing installations**
 
-CLI 0.1.1 starts Hub 0.1.4. CLI 0.1.2 targets Hub 0.1.5. Moving the registry's `latest` tag has no effect on either stack. The `--upgrade` flag accepts the template embedded in the CLI you installed. To try a different release independently, follow that release's Compose guide with a separate project and port.
+CLI 0.1.1 starts Hub 0.1.4. CLI 0.1.2 and 0.1.3 both start Hub 0.1.5. Moving the registry's `latest` tag has no effect on either stack. The `--upgrade` flag accepts the template embedded in the CLI you installed. To try a different release independently, follow that release's Compose guide with a separate project and port.
 
 Use `nhub doctor --verbose` for the project and state file path. Run `docker compose -p <project> ps --all` to check service status. The first startup may need several minutes to pull images and prepare storage. After a timeout, inspect Docker before retrying. The development stack stays stopped after a reboot until you run `nhub up`. Never tunnel this development login to the public internet.
 
 If Docker exits but a plugin keeps its output open, the CLI reports an error after five seconds. Check the project status before retrying. The containers may already be running.
 
-**Moving from CLI 0.1.1 to 0.1.2**
+**Moving from CLI 0.1.1 to 0.1.3**
 
 1. For an existing CLI-managed project, use the old CLI to run `nhub doctor --verbose` and note the project, port and state path. Run `nhub stop`. Back up the stopped project's `_pgdata` and `_blobs` volumes together with `local/stack.json`. Keep the matching CLI 0.1.1 installer. Skip this step for a fresh installation.
-2. Install [CLI 0.1.2](https://github.com/nutrient-io/nudocs-hub/releases/tag/cli-v0.1.2) on macOS or Linux with the command below. On Windows, use the [manual download](#manual-download).
+2. Install [CLI 0.1.3](https://github.com/nutrient-io/nudocs-hub/releases/tag/cli-v0.1.3) on macOS or Linux with the command below. On Windows, use the [manual download](#manual-download).
 
    ```sh
-   curl -q --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v0.1.2/packages/cli/install.sh | NUDOCS_HUB_VERSION=0.1.2 sh
+   curl -q --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v0.1.3/packages/cli/install.sh | NUDOCS_HUB_VERSION=0.1.3 sh
    nhub --version
    ```
 
-3. Confirm the output is `hub 0.1.2`. For a new project run `nhub up`. For retained data, `nhub doctor` and ordinary startup refuse a changed stack definition. Confirm the target is Hub 0.1.5 and run `nhub up --upgrade` only when ready to accept possible database migrations.
+3. Confirm the output is `hub 0.1.3`. For a new project run `nhub up`. For retained data, `nhub doctor` and ordinary startup refuse a changed stack definition. Confirm the target is Hub 0.1.5 and run `nhub up --upgrade` only when ready to accept possible database migrations.
 4. Confirm `nhub doctor` reports Hub 0.1.5 at the expected address. Check your documents in the browser. Check `nhub whoami` before publishing because the CLI preserves your previous destination.
 
 After an interrupted upgrade, ordinary startup stays blocked until you confirm the stack again. Inspect the stopped project before retrying `nhub up --upgrade`. To roll back, restore a matching backup of both volumes and the state file with the previous CLI. A CLI downgrade alone cannot reverse migrations.
@@ -102,7 +97,9 @@ To retire a local trial, stop it and back it up. Compare container and volume la
 
 ## Prepare a reviewed HTML template
 
-Use a [source build](#build-and-test) of this CLI with a compatible Hub, a configured catalog and a login with read access. The installer above targets an earlier release. `nhub whoami` shows the destination and scopes. Search sends only your query and the action to that Hub. Keep private briefs and filenames out of the query.
+CLI 0.1.3 includes all four template commands. `nhub templates inspect` works offline and reports the file size and SHA-256 digest without claiming catalog approval. Search, preview and prepare require read access to a [compatible Hub with a configured catalog](../../docs/REVIEWED-TEMPLATES.md). The local Hub 0.1.5 image does not provide that catalog.
+
+`nhub whoami` shows the destination and scopes. Search sends only your query and the action to that Hub. Keep private briefs and filenames out of the query.
 
 The example below uses the [fictional workshop template](../../examples/community/decision-check/) when a Hub operator has included it in the reviewed catalog. Use the exact ID, version and SHA-256 returned by your search.
 

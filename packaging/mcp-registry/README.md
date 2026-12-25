@@ -37,12 +37,12 @@ claude mcp add --transport http nudocs-hub https://hub.yourdomain.com/mcp
 
 ### Standalone CLI (`nudocs-hub` / `nhub`) for Codex & Shell Agents
 
-[CLI 0.1.2](https://github.com/nutrient-io/nudocs-hub/releases/tag/cli-v0.1.2) starts Hub 0.1.5 with `nhub up`. For an existing CLI-managed project, [review the upgrade steps](../../packages/cli/README.md#local-troubleshooting-and-upgrades) before installing. If Hub is already running, connect to its origin without the `/mcp` suffix.
+[CLI 0.1.3](https://github.com/nutrient-io/nudocs-hub/releases/tag/cli-v0.1.3) starts Hub 0.1.5 with `nhub up`. For an existing CLI-managed project, [review the upgrade steps](../../packages/cli/README.md#local-troubleshooting-and-upgrades) before installing. If Hub is already running, connect to its origin without the `/mcp` suffix.
 
 To install the CLI and connect to a running Hub, use its address in the login command below.
 
 ```sh
-curl -q --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v0.1.2/packages/cli/install.sh | NUDOCS_HUB_VERSION=0.1.2 sh
+curl -q --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v0.1.3/packages/cli/install.sh | NUDOCS_HUB_VERSION=0.1.3 sh
 export PATH="$HOME/.local/bin:$PATH"
 nhub login --url http://hub.localhost:8080     # or your team origin
 nhub whoami

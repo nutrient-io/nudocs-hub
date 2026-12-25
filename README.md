@@ -28,23 +28,23 @@ The Word demo shows a PDF preview generated with [Nutrient Document Web Services
 
 ## Quick start
 
-With Docker running and Compose v2 installed, [CLI 0.1.2](https://github.com/nutrient-io/nudocs-hub/releases/tag/cli-v0.1.2) starts **Hub 0.1.5** and PostgreSQL on your computer. Already have a team Hub? Install the CLI and [sign in](#sign-in) to your team's URL.
+With Docker running and Compose v2 installed, [CLI 0.1.3](https://github.com/nutrient-io/nudocs-hub/releases/tag/cli-v0.1.3) starts **Hub 0.1.5** and PostgreSQL on your computer. Already have a team Hub? Install the CLI and [sign in](#sign-in) to your team's URL.
 
 ### Install the CLI
 
-**Upgrading a CLI 0.1.1 project?** [Stop Hub and back up your data first](packages/cli/README.md#local-troubleshooting-and-upgrades). Installing the new CLI leaves the existing stack unchanged until you explicitly upgrade it.
+**Already using `nhub up`?** Projects created with CLI 0.1.2 keep the same Hub and data. Install 0.1.3 and run `nhub up` without `--upgrade`. For CLI 0.1.1 projects, [stop Hub and back up your data first](packages/cli/README.md#local-troubleshooting-and-upgrades).
 
 On macOS or Linux, the installer checks the binary against the release checksums and installs both `nudocs-hub` and its short alias `nhub`. For Windows or a manual install, see [binaries and checksums](packages/cli/README.md#manual-download).
 
 ```sh
-curl -q --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v0.1.2/packages/cli/install.sh | NUDOCS_HUB_VERSION=0.1.2 sh
+curl -q --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v0.1.3/packages/cli/install.sh | NUDOCS_HUB_VERSION=0.1.3 sh
 export PATH="$HOME/.local/bin:$PATH"
 nhub --version
 ```
 
 ### Start Hub locally
 
-For a new local project, check that the version above is `hub 0.1.2`, then run these commands.
+For a new local project, check that the version above is `hub 0.1.3`, then run these commands.
 
 ```sh
 nhub doctor
@@ -53,7 +53,9 @@ nhub up
 
 Open the URL printed by `nhub up` and [sign in](#sign-in). Use `nhub stop` to stop both services and keep your data, then `nhub up` to resume. If port 8080 is busy, try `nhub up --port 8181`.
 
-Local Docker management was tested on Apple silicon and is experimental on Intel Macs, Linux and Windows. See [local troubleshooting and upgrades](packages/cli/README.md#local-troubleshooting-and-upgrades) for network errors or [upgrading a team Hub](docs/SELF-HOSTING.md#upgrading-from-an-earlier-01-release) for self-hosted installations.
+If Docker runs out of network addresses on first startup, `nhub up` checks Docker networks and local routes, including VPN routes. It retries once if it finds a free private subnet. If it asks you to confirm a subnet, [check for overlap](packages/cli/README.md#local-troubleshooting-and-upgrades) before using it.
+
+Local Docker management was tested on Apple silicon and is experimental on Intel Macs, Linux and Windows. For an existing team deployment, follow the [self-hosting upgrade guide](docs/SELF-HOSTING.md#upgrading-from-an-earlier-01-release).
 
 <details>
 <summary>Start Hub 0.1.5 with Docker Compose instead</summary>
