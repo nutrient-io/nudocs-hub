@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RenditionProducer } from "@artifact-hub/core";
@@ -181,6 +181,24 @@ describe("licensed sandbox imports", () => {
     expect(await (await buyer.get("/api/items")).json()).toMatchObject({ items: [] });
   });
 
+  it("checks the per-file limit in UTF-8 bytes even with a matching digest", async () => {
+    const { buyer, choice, delivery, save } = await setup();
+    const atLimit = "é".repeat(1024 * 1024);
+    for (const html of [atLimit, `${atLimit}x`]) {
+      save([{ ...delivery, files: [{ ...first, html, sha256: digest(html) }, second] }]);
+      expect((await buyer.copy(choice)).status).toBe(html === atLimit ? 201 : 503);
+    }
+  });
+
+  it("accepts a valid 32 MiB snapshot but rejects one more byte of JSON whitespace", async () => {
+    const { buyer, path } = await setup();
+    const limit = 32 * 1024 * 1024;
+    appendFileSync(path, Buffer.alloc(limit - statSync(path).size, 0x20));
+    expect((await buyer.list()).status).toBe(200);
+    appendFileSync(path, "\n");
+    expect((await buyer.list()).status).toBe(503);
+  });
+
   it("rejects any bad bundle file, ambiguous or missing delivery, then recovers from a corrected snapshot", async () => {
     const { buyer, choice, delivery, save, path } = await setup();
     for (const entries of [
@@ -189,14 +207,11 @@ describe("licensed sandbox imports", () => {
       [{ ...delivery, files: [first, second, { ...first, id: "third", html: "changed" }] }],
       [{ ...delivery, status: "refunded" }],
       [{ ...delivery, files: [file("long", "A".repeat(201))] }],
-      [{ ...delivery, files: [{ ...first, html: "é".repeat(1024 * 1024 + 1) }, second] }],
     ]) {
       save(entries);
       expect((await buyer.copy(choice)).status).toBe(503);
     }
     save([delivery], "live");
-    expect((await buyer.list()).status).toBe(503);
-    truncateSync(path, 32 * 1024 * 1024 + 1);
     expect((await buyer.list()).status).toBe(503);
     writeFileSync(path, "not-json-private-marker");
     const failed = await buyer.list();
