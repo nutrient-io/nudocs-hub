@@ -9,6 +9,7 @@ import { DesignFields } from "./DesignFields";
 import { DraftEditor } from "./DraftEditor";
 import type { Design, Variable } from "./design";
 import { buildTemplate, createDraft, type DraftFields, restoreDraft, type TemplateFiles } from "./draft";
+import { LicensedTemplates } from "./LicensedTemplates";
 import { type Detail, type Source, type Submission, templateQueue } from "./queue";
 import { ReviewedTemplates } from "./ReviewedTemplates";
 import styles from "./TemplateDialog.module.css";
@@ -306,7 +307,12 @@ export function TemplateDialog({ source, onClose }: { source?: Source; onClose: 
         {screen.kind === "loading" && !error ? <p role="status">Reading the selected version…</p> : null}
         {screen.kind === "home" ? (
           <>
-            {config.template_catalog && !screen.review ? <ReviewedTemplates onClose={onClose} /> : null}
+            {config.licensed_templates && !screen.review ? (
+              <LicensedTemplates onClose={onClose} busy={busy} setBusy={setBusy} />
+            ) : null}
+            {config.template_catalog && !screen.review ? (
+              <ReviewedTemplates onClose={onClose} busy={busy} setBusy={setBusy} />
+            ) : null}
             {!screen.review ? (
               <section className={styles.summary}>
                 <strong>Start with an HTML file</strong>

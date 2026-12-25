@@ -831,6 +831,7 @@ const schema = z.object({
   CONTENT_ORIGIN_TEMPLATE: contentTemplate,
   WEB_DIST: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
   TEMPLATE_CATALOG_PATH: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+  TEMPLATE_DELIVERIES_PATH: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
   // The value is read only by core's dwsViewerClientFromEnv (server.ts), never into the config.
   DWS_API_KEY: presence,
   // The DWS API base URL; default https://api.nutrient.io. Only its shape is checked here.
@@ -1021,6 +1022,23 @@ function crossFieldIssues(
   const issues: Issue[] = [];
   let validatedPhysicalBlobRoot: string | null = null;
   const production = c.NODE_ENV === "production";
+  if (c.TEMPLATE_DELIVERIES_PATH) {
+    const path = "TEMPLATE_DELIVERIES_PATH";
+    if (production) {
+      issues.push({ path, message: "Sandbox template deliveries are disabled in production" });
+    } else {
+      const file = resolve(c.TEMPLATE_DELIVERIES_PATH);
+      const web = resolve(c.WEB_DIST ?? DEFAULT_WEB_DIST);
+      const root = resolvePhysical(web);
+      const folder = resolvePhysical(dirname(file));
+      if (!root || !folder || isPhysicalPathInside(web, file) || isPhysicalPathInside(root, folder)) {
+        issues.push({ path, message: "Keep the private delivery snapshot outside WEB_DIST" });
+      }
+      if (c.TEMPLATE_CATALOG_PATH && file === resolve(c.TEMPLATE_CATALOG_PATH)) {
+        issues.push({ path, message: "Use a separate file from TEMPLATE_CATALOG_PATH" });
+      }
+    }
+  }
   // HARD RULE: the dev header login can never be enabled in production.
   if (c.AUTH_MODE === "dev" && production) {
     issues.push({ path: "AUTH_MODE", message: "AUTH_MODE=dev is not allowed when NODE_ENV=production" });
@@ -1392,6 +1410,8 @@ export interface Config {
   /** Absolute path of the built web app (index.html, assets/). May not exist. */
   webDist: string;
   templateCatalogPath?: string;
+  /** Private, operator-provisioned sandbox snapshot. Never served as a web asset. */
+  templateDeliveriesPath?: string;
   /** Whether DWS_API_KEY is set. The value itself is never read into the config. */
   dwsApiKeyConfigured: boolean;
   /** For logging only: the DWS API host (default api.nutrient.io). The client is built from the environment. */
@@ -1612,6 +1632,7 @@ export function loadConfig(env: Record<string, string | undefined>, opts?: LoadC
     contentHostSuffix: c.CONTENT_ORIGIN_TEMPLATE.suffixHost,
     webDist: c.WEB_DIST ? resolve(c.WEB_DIST) : DEFAULT_WEB_DIST,
     ...(c.TEMPLATE_CATALOG_PATH ? { templateCatalogPath: resolve(c.TEMPLATE_CATALOG_PATH) } : {}),
+    ...(c.TEMPLATE_DELIVERIES_PATH ? { templateDeliveriesPath: resolve(c.TEMPLATE_DELIVERIES_PATH) } : {}),
     dwsApiKeyConfigured: c.DWS_API_KEY,
     dwsApiHost: new URL(c.DWS_API_URL ?? "https://api.nutrient.io").host,
     dwsDocumentEngineOrigins: c.DWS_DOCUMENT_ENGINE_ORIGINS ?? [],

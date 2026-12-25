@@ -1,5 +1,7 @@
 # Use reviewed HTML templates
 
+For test purchases, see [Import a licensed template in a development Hub](LICENSED-TEMPLATES.md). Keep those files separate from the free catalog.
+
 An operator can give a Hub a catalog of reviewed, free HTML examples. This is optional. The library's existing built-in starters, the private submission inbox and its approval records are separate. Submitting or approving a file never installs it.
 
 ## Try the workshop locally
