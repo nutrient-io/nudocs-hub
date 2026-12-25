@@ -278,6 +278,12 @@ Migration `0002_pin_approved_guest_versions` follows `0001_template_submissions`
 5. Assign another reviewer to the pinned version and have them request changes. Verify that the link becomes unavailable. Reopening or cancelling the request must not make an earlier approval eligible for a replacement pin or resumption. After a fresh independent approval and resolution of all change requests, verify that the link stays paused until the owner explicitly resumes it. A pending review blocks a new pin but can coexist with resumption. Revoke test invites and keep URLs and tokens out of logs.
 6. For an application-only rollback, **retain the migrated schema** and switch back to the recorded image. Verify that pinned links stay unavailable and existing latest links still work. After re-upgrading, verify that previously paused links remain paused. A database restore is a separate operation and must use the matching blob and configuration backup.
 
+### When the target release also includes version alerts
+
+Run `0003_version_alerts` after `0002_pin_approved_guest_versions` as part of the same upgrade. Check for the `version_alerts` and `version_alert_mutes` tables and the `retire_alerts_on_approval_decision` trigger. Existing versions produce no alerts during migration.
+
+In the guest-link check above, the reviewer should see the new version under **Needs my review**. Their approval should remain on the original. During an application rollback, retain the upgraded schema. Older servers do not create alerts, but the trigger still retires alerts on review decisions and withdrawals.
+
 ### Upgrading to 0.1.5
 
 1. Back up the database, blobs and configuration together as described above. Record the running image digest. Keep your existing Compose file, volumes and secrets.

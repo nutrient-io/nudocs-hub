@@ -64,6 +64,7 @@ import {
   setOrgFeatureFlag,
   startDeviceLogin,
   unbindSlackUser,
+  updateVersionAlerts,
   type VersionComparison,
   type WorkingCopyView,
 } from "@artifact-hub/core";
@@ -2601,6 +2602,27 @@ export function createApp(opts: AppOptions) {
   });
 
   // ---- Version approvals / sign-offs ----
+
+  const versionAlertChange = z.union([
+    z.object({ muted: z.boolean(), as_user: ops.entityIdSchema.optional() }).strict(),
+    z
+      .object({
+        dismiss_version_id: ops.entityIdSchema.refine((id) => normalizeId(id) !== null),
+        as_user: ops.entityIdSchema.optional(),
+      })
+      .strict(),
+  ]);
+  app.post("/api/items/:id/version-alerts", async (c) => {
+    const body = versionAlertChange.parse(await readJson(c.req.raw, SMALL_JSON_BYTES));
+    requireSameUser(c, body.as_user);
+    await updateVersionAlerts(
+      deps,
+      principalOf(c),
+      ops.canonicalId(c.req.param("id")),
+      "muted" in body ? { muted: body.muted } : { dismissVersionId: body.dismiss_version_id },
+    );
+    return c.json({ ok: true });
+  });
 
   app.get("/api/items/:id/approvals", async (c) => {
     const versionId = ops.canonicalId(c.req.query("version_id"));

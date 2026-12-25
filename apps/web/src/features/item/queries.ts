@@ -2,12 +2,14 @@ import {
   type InfiniteData,
   type QueryClient,
   useInfiniteQuery,
+  useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { ApiError } from "../../api/client";
+import { ApiError, errorMessage } from "../../api/client";
 import type { ApprovalList, ApprovalSummary, DashboardSummary, Item, Role } from "../../api/types";
 import { api, getSessionGeneration } from "../../app/api";
+import { toastError, toastSuccess } from "../../lib/toasts";
 
 export const itemKeys = {
   item: (id: string) => ["item", id] as const,
@@ -226,6 +228,31 @@ export function cancelStaleApprovalReads(
     queryClient.cancelQueries({ queryKey: itemKeys.approvalSummary(id, versionId), exact: true }),
     queryClient.cancelQueries({ queryKey: itemKeys.approvals(id, versionId), exact: true }),
   ]).then(() => undefined);
+}
+
+/** Personal alerts are independent of formal review requests and approval revisions. */
+export function useVersionAlerts(itemId: string, userId: string) {
+  const queryClient = useQueryClient();
+  const session = getSessionGeneration();
+  return useMutation({
+    mutationFn: (change: { muted: boolean } | { dismiss_version_id: string }) =>
+      api.updateVersionAlerts(itemId, userId, change),
+    retry: false,
+    onSettled: async (_result, error, change) => {
+      if (session !== getSessionGeneration()) return;
+      if (error) toastError("Could not update version alerts", errorMessage(error));
+      else if ("muted" in change) {
+        if (change.muted)
+          toastSuccess("Version alerts muted", "Turn them back on in this document’s Approvals panel.");
+        else toastSuccess("Version alerts on", "You’ll see future versions in Needs my review.");
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+        queryClient.invalidateQueries({ queryKey: ["items"] }),
+        queryClient.invalidateQueries({ queryKey: itemKeys.approvals(itemId) }),
+      ]);
+    },
+  });
 }
 
 /** Version-pinned review approvals (viewer+, audited only on denial). */
