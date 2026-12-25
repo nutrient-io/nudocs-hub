@@ -31,6 +31,7 @@ import { commentsTabTitle } from "../../lib/comments";
 import { DATA_CLASS_LABEL, KIND_LABEL, ROLE_LABEL } from "../../lib/format";
 import { toastSuccess } from "../../lib/toasts";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
+import { OriginalTemplate } from "../templates/ReviewedTemplates";
 import { TemplateDialog } from "../templates/TemplateDialog";
 import { ActivityPanel } from "./ActivityPanel";
 import { ApprovalsPanel, approvalPillSummaryFromCounts, useApprovalsController } from "./ApprovalsPanel";
@@ -362,6 +363,7 @@ function ItemView({
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [templateVersion, setTemplateVersion] = useState<string | null>(null);
+  const [originalOpen, setOriginalOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deletePending, setDeletePending] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -371,7 +373,8 @@ function ItemView({
     shortcutsOpen ||
     renaming ||
     deleting ||
-    templateVersion !== null;
+    templateVersion !== null ||
+    originalOpen;
 
   // Listed once the Comments sidebar is first opened on this page (after item confirmation: C49),
   // and kept while toggling panels.
@@ -589,6 +592,8 @@ function ItemView({
   const isPinnedOldVersion = Boolean(requested && requested.id !== item.current_version_id);
   const hasPageComments = shown?.id === commentableVersion;
   const owner = isOwner(item);
+  const firstVersion =
+    config.template_catalog && owner && item.kind === "html" ? versions.find((v) => v.number === 1) : null;
   const editable = canEdit(item);
   const presenceViewers = useItemPresence(
     item.id,
@@ -1100,6 +1105,20 @@ function ItemView({
                         Publish as template
                       </button>
                     ) : null}
+                    {firstVersion?.sha256 &&
+                    firstVersion.message?.startsWith("From template ") &&
+                    !itemConfirming ? (
+                      <button
+                        type="button"
+                        className={styles.titleMenuItem}
+                        onClick={() => {
+                          setTitleMenuOpen(false);
+                          setOriginalOpen(true);
+                        }}
+                      >
+                        Share original template
+                      </button>
+                    ) : null}
                     {showFilesTab && editable ? (
                       <button
                         type="button"
@@ -1538,6 +1557,14 @@ function ItemView({
         />
       ) : null}
       {shortcutsOpen ? <ShortcutsDialog canShare={owner} onClose={() => setShortcutsOpen(false)} /> : null}
+      {originalOpen && firstVersion?.sha256 ? (
+        <OriginalTemplate
+          key={item.id}
+          digest={firstVersion.sha256}
+          credit={firstVersion.message}
+          onClose={() => setOriginalOpen(false)}
+        />
+      ) : null}
       {templateVersion && owner ? (
         <TemplateDialog
           key={user.id + item.id + templateVersion}

@@ -106,8 +106,9 @@ func (c *cli) run(args []string) int {
 			cancelCheck context.CancelFunc
 		)
 		// Local lifecycle commands do not use the logged-in Hub or its updater.
+		// Template requests contact only the selected Hub. Local inspection is offline.
 		// The final stderr line of wait is reserved for its cursor.
-		if args[0] != "self-update" && args[0] != "wait" && args[0] != "up" && args[0] != "stop" && args[0] != "doctor" {
+		if args[0] != "self-update" && args[0] != "wait" && args[0] != "up" && args[0] != "stop" && args[0] != "doctor" && args[0] != "templates" {
 			var checkCtx context.Context
 			checkCtx, cancelCheck = context.WithCancel(context.Background())
 			defer cancelCheck()
@@ -150,6 +151,7 @@ func (c *cli) run(args []string) int {
 var commands = map[string]func(*cli, []string) error{
 	"up": localCommand("up"), "doctor": localCommand("doctor"), "stop": localCommand("stop"),
 	"self-update": (*cli).selfUpdate,
+	"templates":   (*cli).templates,
 	"login":       (*cli).login, "whoami": (*cli).whoami, "logout": (*cli).logout,
 	"publish": (*cli).publish, "update": (*cli).update, "rename": (*cli).rename, "get": (*cli).get,
 	"download": (*cli).download, "list": (*cli).list, "search": (*cli).search,

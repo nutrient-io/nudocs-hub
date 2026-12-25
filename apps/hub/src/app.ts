@@ -109,6 +109,7 @@ import { setupGuideRoutes } from "./setup-guide.js";
 import type { SlackEvents } from "./slack.js";
 import type { SlackPosts } from "./slack-posts.js";
 import { resolveSubjects } from "./subjects.js";
+import { templateCopy, templateRequest, templates } from "./template-catalog.js";
 import { registerTemplateRoutes, templateReviewAccess } from "./template-submissions.js";
 import { type Kind, STORED_MEDIA_TYPE } from "./validate.js";
 import { sessionProvider, type ViewerProviders, viewerStatuses } from "./viewers.js";
@@ -890,6 +891,7 @@ export function createApp(opts: AppOptions) {
     const { effective } = await effectiveFeaturesFor(c);
     return c.json({
       template_drafts: true,
+      ...(config.templateCatalogPath ? { template_catalog: true } : {}),
       version: config.appVersion,
       git_sha: config.gitSha,
       auth_mode: config.authMode,
@@ -990,6 +992,36 @@ export function createApp(opts: AppOptions) {
   });
 
   registerTemplateRoutes(app, ctx, requireSameUser, shareActorVerification);
+
+  app.post("/api/templates", async (c) => {
+    const request = templateRequest.parse(await readJson(c.req.raw, SMALL_JSON_BYTES));
+    return c.json(await templates(config.templateCatalogPath, principalOf(c), request), 200, {
+      "Cache-Control": "no-store",
+    });
+  });
+  app.post("/api/template-copies", async (c) => {
+    const { as_user, ...choice } = templateCopy.parse(await readJson(c.req.raw, SMALL_JSON_BYTES));
+    requireSameUser(c, as_user);
+    const principal = principalOf(c);
+    const selected = await templates(config.templateCatalogPath, principal, { action: "prepare", ...choice });
+    if (!("template" in selected) || !selected.content_base64) throw invalid("Choose a reviewed template.");
+    return c.json(
+      await ops.publish(
+        ctx,
+        principal,
+        {
+          title: selected.template.title,
+          message: `From template ${choice.template_id} v${choice.version}`,
+          kind: "html",
+          bytes: Buffer.from(selected.content_base64, "base64"),
+        },
+        undefined,
+        undefined,
+        shareActorVerification(c.get("auth")),
+      ),
+      201,
+    );
+  });
 
   app.put("/api/org/features", async (c) => {
     const auth = c.get("auth");

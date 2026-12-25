@@ -10,6 +10,7 @@ import { DraftEditor } from "./DraftEditor";
 import type { Design, Variable } from "./design";
 import { buildTemplate, createDraft, type DraftFields, restoreDraft, type TemplateFiles } from "./draft";
 import { type Detail, type Source, type Submission, templateQueue } from "./queue";
+import { ReviewedTemplates } from "./ReviewedTemplates";
 import styles from "./TemplateDialog.module.css";
 import { PackageFiles } from "./TemplateFiles";
 
@@ -211,7 +212,7 @@ function Confirm({ busy, enabled, send }: { busy: boolean; enabled: boolean; sen
 }
 
 export function TemplateDialog({ source, onClose }: { source?: Source; onClose: () => void }) {
-  const { user } = useSignedIn();
+  const { user, config } = useSignedIn();
   const queue = useMemo(() => templateQueue(user.id), [user.id]);
   const [screen, setScreen] = useState<Screen>(source ? { kind: "loading" } : home);
   const features = useQuery({
@@ -305,6 +306,7 @@ export function TemplateDialog({ source, onClose }: { source?: Source; onClose: 
         {screen.kind === "loading" && !error ? <p role="status">Reading the selected version…</p> : null}
         {screen.kind === "home" ? (
           <>
+            {config.template_catalog && !screen.review ? <ReviewedTemplates onClose={onClose} /> : null}
             {!screen.review ? (
               <section className={styles.summary}>
                 <strong>Start with an HTML file</strong>

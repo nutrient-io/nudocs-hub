@@ -1034,6 +1034,59 @@ describe("hub get --markdown", () => {
   });
 });
 
+describe("nhub templates", () => {
+  it("prepares the chosen review locally and refuses that same pin after withdrawal", async () => {
+    const example = join(cliDir, "../../examples/community/decision-check");
+    const manifest = JSON.parse(await readFile(join(example, "manifest.json"), "utf8"));
+    const html = await readFile(join(example, "template.html"), "utf8");
+    const catalog = join(await tempDir(), "catalog.json");
+    await writeFile(
+      catalog,
+      JSON.stringify({ schemaVersion: 1, templates: [{ manifest, html, tryIt: "Move the slider." }] }),
+    );
+    const e = await setup({ TEMPLATE_CATALOG_PATH: catalog });
+    const me = await loggedIn(e);
+    const search = ["templates", "search", "decision", "--json"];
+    const found = await hub(e, search);
+    expect(found.code, found.stderr).toBe(0);
+    const results = JSON.parse(found.stdout).templates;
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({
+      template_id: manifest.templateId,
+      version: manifest.version,
+      sha256: createHash("sha256").update(html).digest("hex"),
+      example_brief: manifest.exampleBrief,
+      license: "Apache-2.0",
+      attribution: { assets: [], fonts: [], derivedFrom: [] },
+      preview_path: manifest.preview.path,
+      supported_agents: ["local-cli"],
+      capabilities: [],
+    });
+    expect(results[0]).not.toHaveProperty("preview_url");
+    const { template_id, version, sha256 } = results[0];
+    const pin = [template_id, "--version", version, "--sha256", sha256, "--json"];
+    const preview = await hub(e, ["templates", "preview", ...pin]);
+    expect(preview.code, preview.stderr).toBe(0);
+    expect(JSON.parse(preview.stdout)).toEqual({ template: results[0] });
+    const prepare = ["templates", "prepare", ...pin, "--confirm", "-o"];
+    const saved = await hub(e, [...prepare, "sample.html"]);
+    expect(saved.code, saved.stderr).toBe(0);
+    expect(JSON.parse(saved.stdout)).toMatchObject({ template: results[0], bytes: Buffer.byteLength(html) });
+    expect(await readFile(join(e.cwd, "sample.html"), "utf8")).toBe(html);
+
+    await writeFile(catalog, JSON.stringify({ schemaVersion: 1, templates: [] }));
+    const after = await hub(e, search);
+    expect(after.code, after.stderr).toBe(0);
+    expect(JSON.parse(after.stdout)).toEqual({ templates: [] });
+    const refused = await hub(e, [...prepare, "second.html"]);
+    expect(refused.code).toBe(1);
+    expect(refused.stderr).toContain("not_found");
+    await expect(stat(join(e.cwd, "second.html"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readFile(join(e.cwd, "sample.html"), "utf8")).toBe(html);
+    expectNoToken(e, me.token);
+  });
+});
+
 describe("hub usage", () => {
   it("--help, --version, unknown commands and bad item references", async () => {
     const e = await setup();

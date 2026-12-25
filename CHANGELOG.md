@@ -12,6 +12,8 @@ and NuDocs Hub follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ### Added
 
+- Search reviewed free templates in the library, CLI and MCP. Create independent private copies and share a verified public original on Hubs with an operator-managed catalog.
+
 - Prepare a private template from a local HTML file or an item you own. Compare supported designs with fictional replacements, download the four proposed files or submit them to an independent reviewer on your Hub.
 
 ## [0.1.5] - 2026-12-24 - HTML parser security update

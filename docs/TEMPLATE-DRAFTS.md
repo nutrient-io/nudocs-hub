@@ -1,5 +1,7 @@
 # Prepare a private template draft
 
+To create your own copy of a reviewed example, see [Use reviewed HTML templates](REVIEWED-TEMPLATES.md).
+
 ## Start from your own work
 
 Use **Templates** in the library to choose an HTML file up to 2 MiB. On an HTML item you own, open **More actions → Publish as template** to use the version on screen. Both routes open a separate editor. A shared editor, viewer or agent cannot use the owner-only source route.
