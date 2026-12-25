@@ -4,9 +4,11 @@
 #   the runner runs a slice of the suite with that one layer turned off and compares it with a
 #   secure baseline of the same slice. It exits 0 only when every test a switch is expected to
 #   break newly fails on an assertion, and S1, S2, S3 and S5 are each breached by some control.
-# - What is report only: the isolation suite itself (`test:isolation`) runs once after the
-#   controls. It fails on purpose on the known interactive-mode findings (docs/ARCHITECTURE.md),
-#   and its Linux results are not pinned yet, so its exit code is ignored. Its results.json is
+#   The switches are split over six jobs (`--shard n/6`); the last job joins their results
+#   (`--merge`) and fails when a switch did not run exactly once.
+# - What is report only: the isolation suite itself (`test:isolation`) runs once, beside the
+#   controls, in two jobs by browser engine. It fails on purpose on the known interactive-mode findings (docs/ARCHITECTURE.md),
+#   and its Linux results are not pinned yet, so its exit code is ignored. Each results file is
 #   checked for being usable (scripts/check-report.ts), not for its results, and is uploaded
 #   with the controls table as the artifact `sandbox-isolation-reports`.
 # - Why not in ci.yml: the controls run 16 switched slices of the suite plus their baselines
@@ -55,50 +57,137 @@ env:
   NODE_VERSION: 22.24.0
 
 jobs:
-  isolation-controls:
-    name: Sandbox isolation controls (Chromium, Firefox, WebKit)
+  # The rows of the control table, split over jobs by scripts/controls-shard.ts. Each shard runs
+  # its rows and their baselines one at a time, as the whole table did: the tests share the
+  # harness ports and sinks, so they are split over runners, never run together on one.
+  controls:
+    name: Negative controls (${{ matrix.shard }}/6)
     runs-on: ubuntu-24.04
-    # A guess: the controls alone took 17 to 24 minutes locally on macOS arm64.
-    timeout-minutes: 90
+    timeout-minutes: 25
+    strategy:
+      # One run reports every failing control, not only the first.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - &node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
-      - name: pnpm (the version in package.json's packageManager)
+      - &pnpm
+        name: pnpm (the version in package.json's packageManager)
         run: corepack enable
-      - run: pnpm install --frozen-lockfile
-      - name: Chromium, Firefox and WebKit for the sandbox package's pinned Playwright version
+      - &install
+        run: pnpm install --frozen-lockfile
+      - &browsers
+        name: Chromium, Firefox and WebKit for the sandbox package's pinned Playwright version
         id: browsers
         run: pnpm --filter @artifact-hub/sandbox exec playwright install --with-deps chromium firefox webkit
       - name: Negative controls (gate)
-        run: pnpm --filter @artifact-hub/sandbox test:controls
-      # Report only. The suite fails on purpose (G1b, G3a, G3c and failing calibrations), and its
-      # Linux results have not been pinned yet, so this step's exit code is ignored and its
-      # colour says nothing. Read the uploaded results.json instead; a later change can pin the
-      # Linux baseline from it.
-      - name: Isolation suite, report only (fails on purpose; result not checked)
-        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
-        continue-on-error: true
-        run: pnpm --filter @artifact-hub/sandbox test:isolation
-      # The report itself is checked even though the suite's result is not: a missing or
-      # unparsable results.json, an error outside any test (the harness never became ready) or
-      # a project with no results fails the job with an "Isolation suite report unusable"
-      # annotation. The upload below still runs, so the controls diagnostics are kept.
-      - name: Isolation suite report is usable (file, JSON, all four projects, no harness errors)
-        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
-        working-directory: packages/sandbox
-        run: node --import tsx scripts/check-report.ts test-results/results.json
-      - name: Upload the controls table and the isolation results
+        run: pnpm --filter @artifact-hub/sandbox test:controls --shard ${{ matrix.shard }}/6
+      - name: Upload this shard's rows
         if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
+          name: sandbox-controls-${{ matrix.shard }}
+          path: packages/sandbox/test-reports/controls/
+          if-no-files-found: warn
+          retention-days: 7
+
+  # Report only. The suite fails on purpose (G1b, G3a, G3c and failing calibrations), and its
+  # Linux results have not been pinned yet, so the suite step's exit code is ignored and its
+  # colour says nothing. Read the uploaded results-*.json instead; a later change can pin the
+  # Linux baseline from them.
+  isolation:
+    name: Isolation suite (${{ matrix.engines }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engines: chromium
+            projects: chromium chromium-proxy
+          - engines: firefox-webkit
+            projects: firefox webkit
+    steps:
+      - *checkout
+      - *node
+      - *pnpm
+      - *install
+      - *browsers
+      - name: Isolation suite, report only (fails on purpose; result not checked)
+        continue-on-error: true
+        env:
+          PROJECTS: ${{ matrix.projects }}
+          PW_JSON_OUT: test-results/results-${{ matrix.engines }}.json
+        run: |
+          args=()
+          for project in $PROJECTS; do args+=("--project=$project"); done
+          pnpm --filter @artifact-hub/sandbox test:isolation "${args[@]}"
+      # The report itself is checked even though the suite's result is not: a missing or
+      # unparsable file, an error outside any test (the harness never became ready) or a project
+      # with no results fails the job with an "Isolation suite report unusable" annotation.
+      - name: Isolation suite report is usable (file, JSON, its projects, no harness errors)
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
+        working-directory: packages/sandbox
+        env:
+          PROJECTS: ${{ matrix.projects }}
+          REPORT: test-results/results-${{ matrix.engines }}.json
+        run: |
+          read -ra projects <<< "$PROJECTS"
+          node --import tsx scripts/check-report.ts "$REPORT" "${projects[@]}"
+      - name: Upload the isolation results
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sandbox-isolation-${{ matrix.engines }}
+          path: packages/sandbox/test-results/results-${{ matrix.engines }}.json
+          if-no-files-found: warn
+          retention-days: 7
+
+  # The gate, under the name this workflow's single job always had: a green job of this name on a
+  # head says every control ran and passed. It runs when a job above failed too, and then fails,
+  # so it is never skipped into looking harmless.
+  isolation-controls:
+    name: Sandbox isolation controls (Chromium, Firefox, WebKit)
+    needs: [controls, isolation]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *node
+      - *pnpm
+      - *install
+      - name: Collect what the jobs above found
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: sandbox-*
+          path: packages/sandbox/test-reports/controls
+          merge-multiple: true
+      # Fails when a row is missing, ran twice or failed, and when no control in any shard
+      # breaches a claimed static test.
+      - name: Every control ran once, and every claimed static test is breached by one
+        run: pnpm --filter @artifact-hub/sandbox test:controls --merge test-reports/controls
+      - name: Upload the controls table and the isolation results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
           name: sandbox-isolation-reports
-          path: |
-            packages/sandbox/test-reports/controls/
-            packages/sandbox/test-results/results.json
+          path: packages/sandbox/test-reports/controls/
           if-no-files-found: warn
           retention-days: 30
+      - name: Every job above succeeded
+        if: ${{ !cancelled() }}
+        env:
+          CONTROLS: ${{ needs.controls.result }}
+          ISOLATION: ${{ needs.isolation.result }}
+        run: |
+          echo "controls=${CONTROLS} isolation=${ISOLATION}"
+          [[ "${CONTROLS}" == "success" && "${ISOLATION}" == "success" ]]
