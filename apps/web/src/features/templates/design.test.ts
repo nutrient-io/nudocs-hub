@@ -8,6 +8,55 @@ const sample = readFileSync(
 );
 
 describe("design preservation", () => {
+  it("keeps field order when linking an existing percentage width in the editor", () => {
+    const design = convertDesign('<input type="range"><div style="width:20%;height:40%"></div>');
+    const edits = design.variables.map((v) => (v.kind === "percent" ? { ...v, linked: 0 } : v));
+    const html = design.render(edits, "Report");
+    const again = convertDesign(html, true);
+    expect(again.render(again.variables, "Report")).toBe(html);
+    expect(again.variables.map((v) => v.kind)).toEqual(["control", "percent", "style-height"]);
+  });
+  it("keeps percent bindings without a starting percentage or inline style", () => {
+    const design = convertDesign(
+      '<div data-nd-percent="sales"></div><div style="width:0;color:red" data-nd-percent="sales"></div><input type="range" data-nd-input="sales" value="70">',
+    );
+    const html = design.render(design.variables, "Report");
+    expect(html).toContain('data-nd-percent="control-1" style="width:35%"');
+    expect(html).toContain('data-nd-percent="control-1" style="color:red;width:35%"');
+    const again = convertDesign(html, true);
+    expect(again.render(again.variables, "Report")).toBe(html);
+  });
+  it("creates missing bound rectangle dimensions and preserves the provided baseline", () => {
+    const design = convertDesign(
+      '<input type="range" data-nd-input="sales" value="70"><svg><rect data-nd-width="sales"/><rect y="100" data-nd-height="sales"/></svg>',
+    );
+    const html = design.render(design.variables, "Report");
+    expect(html).toContain('data-nd-width="control-1" width="35"');
+    expect(html).toContain('y="65" data-nd-height="control-1" height="35"');
+    const again = convertDesign(html, true);
+    expect(again.render(again.variables, "Report")).toBe(html);
+  });
+  it("anchors a bound height with implicit SVG y while leaving an unrelated rect private", () => {
+    const design = convertDesign(
+      '<input type="range" data-nd-input="sales" value="70"><svg><rect height="70" data-nd-height="sales"/><rect height="87"/></svg>',
+    );
+    const html = design.render(design.variables, "Report");
+    expect(html).toContain('height="35" y="35"');
+    expect(design.geometry).toContain("rect · baseline 70");
+    expect(html).not.toContain('y="77"');
+    const again = convertDesign(html, true);
+    expect(again.render(again.variables, "Report")).toBe(html);
+  });
+  it("discards the styled children of a fixed reset button before assigning selector names", () => {
+    const design = convertDesign(
+      '<style>.icon{color:red}.caption{color:blue}</style><button data-nd-reset><span class="icon">↺</span> Reset</button><p class="caption">Private</p>',
+    );
+    const html = design.render(design.variables, "Report");
+    const again = convertDesign(html, true);
+    expect(again.render(again.variables, "Report")).toBe(html);
+    expect(html).toContain(".c1{color:blue}");
+    expect(html).not.toContain("color:red");
+  });
   it("keeps explicit vertical bars anchored through replacement and re-editing", () => {
     const d = convertDesign('<svg><rect y="30" height="70"/><rect height="80" y="20"/></svg>');
     const html = d.render(d.variables, "Chart");

@@ -10,6 +10,10 @@ and NuDocs Hub follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ## [Unreleased]
 
+### Added
+
+- Prepare a private template from a local HTML file or an item you own. Compare supported designs with fictional replacements, download the four proposed files or submit them to an independent reviewer on your Hub.
+
 ## [0.1.5] - 2026-12-24 - HTML parser security update
 
 ### Security

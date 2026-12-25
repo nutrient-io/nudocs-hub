@@ -271,6 +271,12 @@ browserTest(
         "utf8",
       )
         .replace("Print studio", "Alder Press")
+        .replace("</style>", ".reset-icon { color: red }</style>")
+        .replace(">Reset estimates</button>", '><span class="reset-icon">↺</span> Reset estimates</button>')
+        .replace(
+          "</main>",
+          '<div data-nd-percent="day-one" style="width:0"></div><svg viewBox="0 0 100 100"><rect height="70" data-nd-height="day-one" data-nd-width="day-two"/></svg></main>',
+        )
         .replace(
           "<head>",
           '<head><meta name="author" content="CANARY_AUTHOR"><style>:root{--retained:73%}</style>',
@@ -343,6 +349,10 @@ browserTest(
       await expect(proposed.locator('rect[data-nd-width="turnout"]')).toHaveAttribute("width", "65");
       await expect(source.locator("h1")).toHaveText("How full is the studio?");
       await expect(proposed.locator("h1")).toHaveText("Can we host both groups?");
+      await expect(proposed.locator("main")).toHaveCSS("max-width", "1040px");
+      await expect(proposed.locator("div[data-nd-percent]")).toHaveAttribute("style", "width:65%");
+      await expect(proposed.locator("rect[data-nd-height]")).toHaveAttribute("y", "5");
+      await expect(proposed.locator("rect[data-nd-height]")).toHaveAttribute("width", "42");
       await inspected.check();
       await click("Review four files");
       await expect(page.getByRole("img", { name: /Starting values/ })).toBeVisible();
@@ -394,6 +404,7 @@ browserTest(
       await expect(page.getByLabel("Field 1 name", { exact: true })).toHaveValue("turnout");
       await expect(source.locator("h1")).toHaveText("Can we host both groups?");
       await page.getByLabel("Field 1 value", { exact: true }).fill("67");
+      await expect(proposed.locator("rect[data-nd-height]")).toHaveAttribute("y", "3");
       await expect(proposed.locator('rect[data-nd-width="turnout"]')).toHaveAttribute("width", "67");
       await inspected.check();
       await click("Review four files");

@@ -230,6 +230,9 @@ export function convertDesign(html: string, restoring = false): Design {
         continue;
       }
       normalize(node, depth + 1, graphic);
+      // Reset is rendered with a fixed label. Descendants that will never
+      // render must not reserve selectors or input slots in the saved file.
+      if (tag === "button") node.childNodes = [];
       if (!graphic && !tags.has(tag)) {
         removed.elements++;
         losses.add(["form", "u", "fieldset", "legend"].includes(tag) ? tag : "Unsupported wrapper");
@@ -302,7 +305,10 @@ export function convertDesign(html: string, restoring = false): Design {
     const index = collect(kind, original, proposed);
     const name = attr(element, `data-nd-${key}`);
     const match = name ? bindings.get(name) : undefined;
-    if (name && match === undefined) removed.attributes++;
+    if (name && match === undefined) {
+      removed.attributes++;
+      losses.add("Unmatched control binding");
+    }
     const v = variables[index];
     if (v) v.linked = match;
     parts.push((values) => {
@@ -346,6 +352,20 @@ export function convertDesign(html: string, restoring = false): Design {
     const type = attr(node, "type");
     const targetTag = tag;
     let barHeight: number | undefined;
+    const bound = (key: string) => bindings.has(attr(node, `data-nd-${key}`) ?? "");
+    const percent = tag === "div" && bound("percent");
+    // The runtime writes linked dimensions even when the source supplied
+    // no placeholder. Materialize them before building the static views.
+    if (percent && attr(node, "style") === undefined) node.attrs.push({ name: "style", value: "" });
+    if (tag === "rect" && svg) {
+      for (const key of ["width", "height"]) {
+        if (bound(key) && attr(node, key) === undefined) node.attrs.push({ name: key, value: "0" });
+      }
+      // Only a pre-bound vertical bar implies a fixed baseline at y=0.
+      // Inferring it for ordinary rectangles could expose the old height.
+      if (!restoring && bound("height") && attr(node, "y") === undefined)
+        node.attrs.push({ name: "y", value: "0" });
+    }
     parts.push(`<${targetTag}`);
     if (tag === "body")
       parts.push((values) =>
@@ -372,6 +392,14 @@ export function convertDesign(html: string, restoring = false): Design {
         put(name, ids.get(value) ?? "");
       else if (name === "style") {
         const result = designCss(value, names, true);
+        // Preserve declaration order when reopening. It determines which
+        // variable belongs to which dimension, including manual bindings.
+        if (percent && !restoring) {
+          const declarations = result.css.split(";").filter(Boolean);
+          const width = declarations.findLast((d) => d.startsWith("width:")) ?? "";
+          const initial = /^width:\d+(?:\.\d+)?%$/.test(width) ? width : "width:0%";
+          result.css = [...declarations.filter((d) => !d.startsWith("width:")), initial].join(";");
+        }
         noteCss(result, true);
         const declarations = result.css.split(";").map((declaration) => {
           const dimension = /^(width|height):(\d+(?:\.\d+)?)%$/.exec(declaration);
