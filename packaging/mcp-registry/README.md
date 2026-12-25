@@ -2,11 +2,11 @@
 
 NuDocs Hub exposes a stateless **Streamable HTTP** MCP server at `<APP_ORIGIN>/mcp` with built-in **OAuth 2.1 + PKCE** discovery (`/.well-known/oauth-protected-resource/mcp`, `/.well-known/oauth-authorization-server`, and RFC 7591 Dynamic Client Registration at `/oauth/register`), plus native MCP Skills serving [`skills/artifact-hub/SKILL.md`](../../skills/artifact-hub/SKILL.md).
 
-> **Note on `https://hub.nudocs.ai`:** `https://hub.nudocs.ai` is a static public product & read-only preview site — it does **not** host a live `/mcp` backend in `v0.1.4`. Point your MCP clients and CLI to your **local Docker quickstart** (`http://hub.localhost:8080/mcp`) or your **self-hosted deployment** (`https://hub.yourdomain.com/mcp`).
+> [hub.nudocs.ai](https://hub.nudocs.ai) hosts the product site and read-only previews. For a live `/mcp` endpoint, [start Hub locally](../../README.md#quick-start) or connect to a [self-hosted deployment](../../docs/SELF-HOSTING.md). The examples use port 8080. Substitute your chosen port or team origin.
 
 ---
 
-## 1. Self-Hosted & Local Client Quick-Connect (`v0.1.4`)
+## 1. Self-Hosted & Local Client Quick-Connect (`v0.1.5`)
 
 ### Claude Code
 
@@ -37,10 +37,15 @@ claude mcp add --transport http nudocs-hub https://hub.yourdomain.com/mcp
 
 ### Standalone CLI (`nudocs-hub` / `nhub`) for Codex & Shell Agents
 
+[CLI 0.1.2](https://github.com/nutrient-io/nudocs-hub/releases/tag/cli-v0.1.2) starts Hub 0.1.5 with `nhub up`. For an existing CLI-managed project, [review the upgrade steps](../../packages/cli/README.md#local-troubleshooting-and-upgrades) before installing. If Hub is already running, connect to its origin without the `/mcp` suffix.
+
+To install the CLI and connect to a running Hub, use its address in the login command below.
+
 ```sh
-curl -q --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v0.1.1/packages/cli/install.sh | NUDOCS_HUB_VERSION=0.1.1 sh
+curl -q --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v0.1.2/packages/cli/install.sh | NUDOCS_HUB_VERSION=0.1.2 sh
 export PATH="$HOME/.local/bin:$PATH"
-nhub login --url http://hub.localhost:8080     # or https://hub.yourdomain.com
+nhub login --url http://hub.localhost:8080     # or your team origin
+nhub whoami
 ```
 
 ---

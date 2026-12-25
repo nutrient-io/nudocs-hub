@@ -1785,10 +1785,10 @@ func TestInstallScriptDocumentedPinnedPipelineWithoutJSONParser(t *testing.T) {
 		t.Skip("POSIX shell pipeline test")
 	}
 	// Public install instructions follow the released CLI, independently of the app.
-	const published = "0.1.1"
+	const published = "0.1.2"
 	const scriptURL = "https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v" + published + "/packages/cli/install.sh"
 	const command = "curl -q --proto '=https' --proto-redir '=https' -fsSL " + scriptURL + " | NUDOCS_HUB_VERSION=" + published + " sh"
-	for _, path := range []string{"../../README.md", "README.md", "../../packaging/mcp-registry/README.md"} {
+	for _, path := range []string{"../../README.md", "README.md", "../../packaging/mcp-registry/README.md", "install.sh"} {
 		doc, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
