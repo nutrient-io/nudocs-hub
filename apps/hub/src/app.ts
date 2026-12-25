@@ -88,6 +88,12 @@ import { createDwsPdfProvider } from "./dws-viewer.js";
 import { errorBody, HttpError, invalid, NOT_FOUND_BODY, toErrorResponse, unauthenticated } from "./errors.js";
 import { contentDisposition, contentDispositionForFilename } from "./filename.js";
 import { type GuestPreviewStatus, guestPageHeaders, renderGuestPage } from "./guest-page.js";
+import {
+  licensedBuyer,
+  licensedImport,
+  listLicensedTemplates,
+  selectLicensedFile,
+} from "./licensed-templates.js";
 import { createMcpHandler } from "./mcp.js";
 import { oauthBrokerRoutes } from "./oauth-broker.js";
 import { activeOidcIssuer, type OidcSecrets, oidcRoutes, oidcSecretsFromEnv } from "./oidc.js";
@@ -892,6 +898,7 @@ export function createApp(opts: AppOptions) {
     return c.json({
       template_drafts: true,
       ...(config.templateCatalogPath ? { template_catalog: true } : {}),
+      ...(config.templateDeliveriesPath ? { licensed_templates: true } : {}),
       version: config.appVersion,
       git_sha: config.gitSha,
       auth_mode: config.authMode,
@@ -992,6 +999,45 @@ export function createApp(opts: AppOptions) {
   });
 
   registerTemplateRoutes(app, ctx, requireSameUser, shareActorVerification);
+
+  const deliveryPath = config.templateDeliveriesPath;
+  if (deliveryPath) {
+    const requireBuyer = (c: Context<AuthEnv>) => {
+      const auth = c.get("auth");
+      if (auth.via === "agent")
+        throw new HttpError(403, "forbidden", "Sign in as a person to access licensed templates.");
+      return auth;
+    };
+    app.get("/api/licensed-templates", async (c) => {
+      const auth = requireBuyer(c);
+      const [user] = licensedBuyer.parse(c.req.queries("as_user"));
+      requireSameUser(c, user);
+      const deliveries = await listLicensedTemplates(deliveryPath, auth.principal.userId);
+      return c.json({ deliveries }, 200, { "Cache-Control": "no-store" });
+    });
+    app.post("/api/licensed-templates/import", async (c) => {
+      const auth = requireBuyer(c);
+      const parsed = licensedImport.safeParse(await readJson(c.req.raw, SMALL_JSON_BYTES));
+      if (!parsed.success) throw invalid("Choose a licensed file and confirm the private import.");
+      const request = parsed.data;
+      requireSameUser(c, request.as_user);
+      const selected = await selectLicensedFile(deliveryPath, auth.principal.userId, request);
+      // Skip automatic cover generation for this import. Later owner actions on
+      // the independent private item retain their normal behavior.
+      const { renditions: _renditions, ...local } = ctx;
+      return c.json(
+        await ops.publish(
+          local,
+          auth.principal,
+          { kind: "html", ...selected },
+          undefined,
+          undefined,
+          shareActorVerification(auth),
+        ),
+        201,
+      );
+    });
+  }
 
   app.post("/api/templates", async (c) => {
     const request = templateRequest.parse(await readJson(c.req.raw, SMALL_JSON_BYTES));

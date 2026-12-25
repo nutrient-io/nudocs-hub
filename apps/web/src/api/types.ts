@@ -38,6 +38,7 @@ export interface HubConfig {
   /** Local draft editor and four-file handoff. Older servers do not expose these routes. */
   template_drafts?: boolean;
   template_catalog?: boolean;
+  licensed_templates?: boolean;
   /** Running hub version and commit SHA; absent on older hubs. */
   version?: string;
   git_sha?: string;

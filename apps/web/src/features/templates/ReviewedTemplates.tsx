@@ -115,13 +115,20 @@ export function OriginalTemplate({
   );
 }
 
-export function ReviewedTemplates({ onClose }: { onClose: () => void }) {
+export function ReviewedTemplates({
+  onClose,
+  busy,
+  setBusy,
+}: {
+  onClose: () => void;
+  busy: boolean;
+  setBusy: (next: boolean) => void;
+}) {
   const { user } = useSignedIn();
   const catalog = useCatalog();
   const cache = useQueryClient();
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
   const guard = useRef(false);
   const query = search.trim();
   const matches = (catalog.data ?? []).filter((t) =>
@@ -130,7 +137,7 @@ export function ReviewedTemplates({ onClose }: { onClose: () => void }) {
       : [t.template_id, t.title, t.goal].join(" ").toLowerCase().includes(query.toLowerCase()),
   );
   const create = async (t: Template) => {
-    if (guard.current) return;
+    if (guard.current || busy) return;
     const generation = getSessionGeneration();
     guard.current = true;
     setBusy(true);
