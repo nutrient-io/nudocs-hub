@@ -2,13 +2,13 @@
 
 The [application workflow](../.github/workflows/release-channels.yml) builds and publishes `ghcr.io/nutrient-io/nudocs-hub-oss` in this repository. The [CLI workflow](../.github/workflows/cli-publish.yml) has its own controls and no package write permission. Both use owner dispatch from public `main` and default to disabled. The legacy files preserve workflow IDs. Older tags can still run earlier publishers until those IDs are disabled.
 
-These examples assume a future application patch after 0.1.4. Check the live release inventory and all signed tags before choosing the next version.
+These examples use the published Hub 0.1.5 and CLI 0.1.2 releases. Check the live release inventory and all signed tags before choosing the next version.
 
 | Channel | Example signed tag | Mutable reference | Required switches |
 | --- | --- | --- | --- |
 | Application beta | `v0.1.5-beta.1` | `beta` | `ENABLE_OSS_CHANNELS` |
 | Application stable | `v0.1.5` | `latest` | `ENABLE_OSS_CHANNELS` and `ENABLE_OSS_STABLE` |
-| Standalone CLI | `cli-v0.1.1` | Optional CLI bucket manifest | `ENABLE_CLI_RELEASES` |
+| Standalone CLI | `cli-v0.1.2` | Optional CLI bucket manifest | `ENABLE_CLI_RELEASES` |
 
 Pin exact versions or index digests for self-hosted deployments. Only the latest stable version line is supported.
 
@@ -48,7 +48,7 @@ Keep administrator access narrowly assigned. Independently compare the approved 
 
 ## CLI before the application beta
 
-Use only the protected `cli-publish.yml` route for CLI 0.1.1. Bring the CLI changes into a reviewed tree that already includes the protected workflows. Complete commissioning and confirm every legacy ID is disabled before creating **any** tag. Complete the CLI release and verify its assets before tagging the application beta. If the CLI slips, defer its changes until after stable or start a new application beta after they land. Never push `cli-v0.1.1` against a CLI-only checkout with the old tag publisher. The CLI workflow runs on owner dispatch from `main` and uses a separate `release-cli` approval.
+Use only the protected `cli-publish.yml` workflow for standalone CLI releases. Complete commissioning and confirm every legacy publisher is disabled before creating **any** tag. The CLI workflow runs on owner dispatch from `main` and requires separate `release-cli` approval. Verify the CLI assets before starting an application beta. If the CLI changes need to land during an application beta, defer them until after stable or restart the beta after they land.
 
 ## Every release
 

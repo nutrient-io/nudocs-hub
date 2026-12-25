@@ -4,10 +4,10 @@ Use `nudocs-hub` or its short alias `nhub` to talk to your Hub over HTTP.
 
 ## Install
 
-The CLI and application have separate releases. On macOS or Linux, this command installs [CLI 0.1.1](https://github.com/nutrient-io/nudocs-hub/releases/tag/cli-v0.1.1), which starts Hub 0.1.4. See the [CLI release notes](CHANGELOG.md).
+[CLI 0.1.2](https://github.com/nutrient-io/nudocs-hub/releases/tag/cli-v0.1.2) starts **Hub 0.1.5** for new local projects. If you already use `nhub up` with CLI 0.1.1, [stop Hub and back up your project before upgrading](#local-troubleshooting-and-upgrades). See the [CLI release notes](CHANGELOG.md).
 
 ```sh
-curl -q --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v0.1.1/packages/cli/install.sh | NUDOCS_HUB_VERSION=0.1.1 sh
+curl -q --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v0.1.2/packages/cli/install.sh | NUDOCS_HUB_VERSION=0.1.2 sh
 export PATH="$HOME/.local/bin:$PATH"
 nhub --version
 ```
@@ -16,7 +16,7 @@ The installer selects a binary for your machine, verifies its SHA-256 checksum a
 
 ### Manual download
 
-Choose a `cli-v` release from [GitHub Releases](https://github.com/nutrient-io/nudocs-hub/releases) and download `SHA256SUMS` and the matching binary. Filenames follow `nudocs-hub-<linux|darwin|windows>-<amd64|arm64>`, with `.exe` on Windows. Use `darwin` for macOS and `amd64` for x86-64.
+Open the [CLI 0.1.2 release](https://github.com/nutrient-io/nudocs-hub/releases/tag/cli-v0.1.2) and download `SHA256SUMS` and the matching binary. Filenames follow `nudocs-hub-<linux|darwin|windows>-<amd64|arm64>`, with `.exe` on Windows. Use `darwin` for macOS and `amd64` for x86-64.
 
 Compare the downloaded binary's SHA-256 digest with its entry in `SHA256SUMS`. On Linux or macOS, rename it to `nhub`, run `chmod +x nhub`, and put it in a directory on your PATH. On Windows, rename it to `nhub.exe` and place it on your PATH.
 
@@ -69,7 +69,7 @@ If Docker exits but a plugin keeps its output open, the CLI reports an error aft
 **Moving from CLI 0.1.1 to 0.1.2**
 
 1. For an existing CLI-managed project, use the old CLI to run `nhub doctor --verbose` and note the project, port and state path. Run `nhub stop`. Back up the stopped project's `_pgdata` and `_blobs` volumes together with `local/stack.json`. Keep the matching CLI 0.1.1 installer. Skip this step for a fresh installation.
-2. Only after the verified `cli-v0.1.2` release appears on [GitHub Releases](https://github.com/nutrient-io/nudocs-hub/releases), install it on macOS or Linux with the command below. On Windows, use the manual download instructions above.
+2. Install [CLI 0.1.2](https://github.com/nutrient-io/nudocs-hub/releases/tag/cli-v0.1.2) on macOS or Linux with the command below. On Windows, use the [manual download](#manual-download).
 
    ```sh
    curl -q --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v0.1.2/packages/cli/install.sh | NUDOCS_HUB_VERSION=0.1.2 sh
