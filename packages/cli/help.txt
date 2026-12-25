@@ -4,8 +4,11 @@ Commands:
   Local evaluation (macOS ARM64 tested, Linux, Intel Mac and Windows experimental)
   doctor [--port <number>] [--verbose]
                                 Check local Docker, Compose, port and Hub health without starting services.
+                                Estimate available Docker address pools before first startup.
   up [--port <number>] [--subnet <cidr>] [--verbose] [--upgrade]
                                 Start a loopback-only Hub via Docker Compose v2. Keeps the current login.
+                                If Docker runs out of automatic addresses on first startup, retry once
+                                with a checked private /24. Use --subnet only with a verified free /24.
                                 Use --upgrade only after stopping, backing up and reviewing migrations.
   stop [--verbose]              Stop this CLI's local evaluation Hub. Keep documents and settings.
 

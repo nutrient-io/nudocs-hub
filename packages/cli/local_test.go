@@ -44,6 +44,9 @@ func newLocalFixture(t *testing.T) (*localFixture, *cli) {
 
 func (f *localFixture) docker(input string, args ...string) (string, error) {
 	t := f.t
+	if args[0] == "network" {
+		return "", fmt.Errorf("network inventory unavailable in this fixture")
+	}
 	if len(args) > 1 && args[0] == "compose" && args[1] == "version" {
 		return "2.38.0", nil
 	}

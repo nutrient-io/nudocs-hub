@@ -54,11 +54,28 @@ Open the URL, select a figure and pin a comment asking for the source of the num
 
 - `nhub doctor` checks Docker, Compose, storage ownership and the free port or running Hub. It starts no services and never sends credentials. For a running service it reads the saved destination locally. Docker checks network pool capacity and image availability at startup.
 - `nhub up` pulls the public NuDocs Hub multi-architecture image by digest and PostgreSQL 16 Alpine on first use. It checks the reported Hub version before suggesting a login. It binds the Hub to IPv4 loopback and keeps PostgreSQL off the host network. This stack ignores inherited Hub image overrides, cloud conversion keys and project overrides. There is no update check or usage telemetry in these commands.
-- Repeating `nhub up` reuses your managed stack. If another service occupies the port, run `nhub up --port 8181` and sign in at the printed URL. Stop a running managed Hub before changing ports. If Docker exhausted its address pools, choose an unused private IPv4 `/24` that does not overlap local, VPN or Docker routes and supply it with `--subnet` on initial setup.
+- Repeating `nhub up` reuses your managed stack. If another service occupies the port, run `nhub up --port 8181` and sign in at the printed URL. Stop a running managed Hub before changing ports. With CLI 0.1.2, if Docker has exhausted its address pools, choose an unused private IPv4 `/24` that does not overlap local, VPN or Docker routes and supply it with `--subnet` on initial setup.
 - `nhub stop` stops only the managed project and retains both volumes. Starting it again restores the same documents. This CLI does not adopt existing Compose stacks. The separate `local/stack.json` beside your CLI configuration stores the random project name, engine identifier, port and optional subnet. Keep that file and the original Docker volumes together. A changed engine, missing storage or an unexpected attachment requires investigation before reuse.
 - Use a local Docker socket or named pipe. The CLI connects directly to loopback for HTTP requests to `localhost` and `*.localhost`, preserving the host header even with a corporate proxy. HTTP requests to `hub.localhost` use IPv4 only. Browser sign-in also needs a browser that treats these hostnames as local.
 
 ### Local troubleshooting and upgrades
+
+**Docker address pools in CLI 0.1.3**
+
+The installer at the top of this page still selects 0.1.2. To try 0.1.3 before release, use the [source build](#build-and-test). Once the CLI 0.1.3 release is published and verified, you can install it on macOS or Linux with the following command.
+
+```sh
+curl -q --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/nutrient-io/nudocs-hub/cli-v0.1.3/packages/cli/install.sh | NUDOCS_HUB_VERSION=0.1.3 sh
+nhub --version
+```
+
+Run `nhub doctor` and then `nhub up`. You can keep the same local project when moving from CLI 0.1.2 to 0.1.3. The embedded Hub 0.1.5 image and Compose definition are unchanged, so this update needs no `--upgrade`.
+
+- Before a first start, `doctor` compares Docker's reported IPv4 pools with allocated network ranges. It warns when they look full or the estimate is unavailable. It creates no network or stack file. Only Docker can confirm allocation at startup.
+- If Docker reports exhausted automatic addresses, `up` tries one additional time on a private `/24` after checking Docker networks, host interfaces and visible routes, including VPN routes. It prints and saves the selected subnet. It never prunes networks or edits Docker settings. It does not change the subnet on an established project, an upgrade or an explicit `--subnet` request.
+- Connect your usual VPN before starting. Routes can change later. If route information is incomplete, check the proposed subnet against your LAN, VPN and Docker ranges before using the printed command. Linux needs `ip` from iproute2 with JSON support for automatic selection. If no candidate is available, restore network capacity or ask your network administrator for an unused private IPv4 `/24`. Avoid deleting other projects' networks.
+
+**Earlier versions**
 
 CLI 0.1.1 starts Hub 0.1.4. CLI 0.1.2 targets Hub 0.1.5. Moving the registry's `latest` tag has no effect on either stack. The `--upgrade` flag accepts the template embedded in the CLI you installed. To try a different release independently, follow that release's Compose guide with a separate project and port.
 
@@ -142,29 +159,29 @@ The CLI uses this endpoint independently of your login. It requires HTTPS except
 From the repository root, using the Go version in [go.mod](go.mod):
 
 ```sh
-(cd packages/cli && CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=0.1.2" -o ../../dist/cli/nhub .)
+(cd packages/cli && CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=0.1.3" -o ../../dist/cli/nhub .)
 export PATH="$PWD/dist/cli:$PATH"
 nhub --version
 (cd packages/cli && go test ./...)
 ```
 
-On Windows use `go build -ldflags "-X main.version=0.1.2" -o ../../dist/cli/nhub.exe .` from `packages/cli`. The client continues to use the config file created by earlier versions.
+On Windows use `go build -ldflags "-X main.version=0.1.3" -o ../../dist/cli/nhub.exe .` from `packages/cli`. The client continues to use the config file created by earlier versions.
 
 `pnpm test` also runs the CLI integration suite, which builds the Go executable and drives it against the hub over HTTP with a temporary Postgres database. For just this suite, run `pnpm --filter @artifact-hub/cli-integration test` with Postgres running and Python 3 available for the POSIX terminal tests.
 
 To build all six cross-compiled binaries (`nudocs-hub-*` plus `hub-*` compatibility copies), checksums and notices locally (always written to `packages/cli/dist`):
 
 ```sh
-bash packages/cli/build-release.sh 0.1.2
+bash packages/cli/build-release.sh 0.1.3
 ```
 
-`build-release.sh` only creates local assets. It takes a version such as `0.1.2` and writes six platform binaries, six compatibility copies, notices and `SHA256SUMS` under `packages/cli/dist`.
+`build-release.sh` only creates local assets. It takes a version such as `0.1.3` and writes six platform binaries, six compatibility copies, notices and `SHA256SUMS` under `packages/cli/dist`.
 
 ### Maintainer release procedure
 
 Publish CLI releases through the [protected CLI workflow](../../.github/workflows/cli-publish.yml) only. Follow the [release channel guide](../../docs/RELEASE-CHANNELS.md). Before creating any tag, a release owner must verify the old CLI and application publishers are disabled, the `release-cli` environment is protected and the reviewed main tip has passed the required checks. Stop if the workflow is missing, a legacy publisher is active or the source has changed.
 
-1. Keep CLI changes off main during the application beta freeze. For CLI 0.1.2, first verify the published Hub 0.1.5 stable index and both Linux architectures. Check the embedded image digest and health version against that release. Rehearse a fresh install, an upgrade with retained data and a restore before merging through review.
+1. Keep CLI changes off main during the application beta freeze. For CLI 0.1.3, first verify the published Hub 0.1.5 stable index and both Linux architectures. Check the embedded image digest and health version against that release. Rehearse a fresh install, an upgrade with retained data and a restore before merging through review.
 2. A release owner verifies the signed `cli-vX.Y.Z` tag on the exact reviewed main tip and dispatches the CLI workflow from main. Either owner, including the dispatcher, verifies the source revision, signing fingerprint and asset inventory before approving.
 3. The workflow publishes the verified files to GitHub Releases. An optional self-update bucket is a separate, protected distribution step. Leave it disabled unless provisioned and approved.
 4. Verify the public download and checksum on a clean machine before advancing any installer defaults. Then update the [root quickstart](../../README.md#install-the-cli) and [MCP registry guide](../../packaging/mcp-registry/README.md) in a separate documentation PR. If verification fails, stop and follow the recovery procedure. Never fall back to the legacy tag publisher.
