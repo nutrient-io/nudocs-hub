@@ -74,6 +74,12 @@ mounts use `sandbox=""`. The app requests `commentAnchors` when the render inclu
 geometry helper. That mount uses `sandbox="allow-scripts"` with the hash-only policies in
 Static view. The helper opens a private message port to the shim before uploaded scripts run.
 The port carries element locations and placement events, and the app renders the threads.
+When an earlier version has open quoted comments, the geometry helper also reports a
+bounded plain-text snapshot of the current document over this port. The app matches
+quotes in memory. Only offsets and the snapshot revision go back to the frame for
+those matches. The frame receives no historical text, thread IDs or author details.
+If the snapshot exceeds the existing message limit, the helper reports empty text.
+Truncation could hide a duplicate and cause a false match.
 There are **no environment switches in `src/`**:
 production functions take typed options, and the isolation harness alone builds the test-only
 `UnsafeTestOverrides`, so the hub can never set them from configuration.

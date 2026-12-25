@@ -3326,14 +3326,18 @@ export async function getCommentAnchors(
   versionId: string,
 ) {
   const result = await listCommentAnchors(ctx.deps, principal, itemId, versionId);
+  // Keep older clients from treating candidates as current pins (including point fallbacks).
+  const anchors = [];
+  const earlier = [];
+  for (const { threadId, anchor, author, agent, earlierVersion } of result.anchors) {
+    const pin = { thread_id: threadId, anchor, author, agent };
+    if (earlierVersion === null) anchors.push(pin);
+    else if (anchor.text) earlier.push({ ...pin, version_number: earlierVersion });
+  }
   return {
     can_comment: result.canComment,
-    anchors: result.anchors.map(({ threadId, anchor, author, agent }) => ({
-      thread_id: threadId,
-      anchor,
-      author,
-      agent,
-    })),
+    anchors,
+    ...(earlier.length ? { earlier } : {}),
   };
 }
 

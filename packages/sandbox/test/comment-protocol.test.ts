@@ -1,7 +1,36 @@
 import { describe, expect, it } from "vitest";
-import { decodeCommentEvent, MAX_COMMENT_QUOTE_CHARS } from "../src/comment-protocol.js";
+import {
+  decodeCommentEvent,
+  MAX_COMMENT_EVENT_CHARS,
+  MAX_COMMENT_QUOTE_CHARS,
+} from "../src/comment-protocol.js";
 
 describe("decodeCommentEvent", () => {
+  it("accepts only bounded plain passage snapshots with valid revisions", () => {
+    const snapshot = { kind: "passages", revision: 2, text: "Example" };
+    const decode = (fields: object) => decodeCommentEvent(JSON.stringify({ ...snapshot, ...fields }));
+    expect(decode({ html: "<div>" })).toEqual(snapshot);
+    expect(decode({ revision: -1 })).toBeNull();
+    expect(decode({ revision: 0.5 })).toBeNull();
+    expect(decode({ text: ["bad"] })).toBeNull();
+    expect(decode({ text: "x".repeat(MAX_COMMENT_EVENT_CHARS) })).toBeNull();
+  });
+
+  it("only accepts a valid element point without text for a selected passage", () => {
+    const point = { kind: "html", path: [2], tag: "p", x: 0, y: 0 };
+    const read = (location: object) =>
+      decodeCommentEvent(
+        JSON.stringify({
+          kind: "positions",
+          request: 1,
+          points: [{ index: 0, x: 5, y: 6, text: true, location }],
+        }),
+      );
+    expect(read(point)).not.toBeNull();
+    expect(read({ ...point, path: [-1] })).toBeNull();
+    expect(read({ ...point, text: { exact: "unneeded" } })).toBeNull();
+  });
+
   it("decodes ready and selection_cleared without a request id", () => {
     expect(decodeCommentEvent(JSON.stringify({ kind: "ready" }))).toEqual({ kind: "ready" });
     expect(decodeCommentEvent(JSON.stringify({ kind: "selection_cleared" }))).toEqual({
