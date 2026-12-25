@@ -1963,6 +1963,7 @@ const approvalJson = (a: ApprovalView) => ({
   version_id: a.versionId,
   version_number: a.versionNumber,
   outdated: a.outdated,
+  ...(a.canReapproveForGuests ? { can_reapprove_for_guests: true } : {}),
   status: a.status,
   note: a.note,
   reviewer: a.reviewer,

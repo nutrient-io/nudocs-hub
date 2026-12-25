@@ -284,7 +284,8 @@ export function renderGuestPage(opts: {
     .powered a:hover { color: #374151; text-decoration: underline; }
     @media (max-width: 720px) {
       header { flex-wrap: wrap; gap: 8px; padding: 10px 14px; }
-      .sub { display: none; }
+      .sub:not(.pinned), .share-details { display: none; }
+      .title-group { flex-direction: column; align-items: stretch; gap: 2px; }
       footer { flex-wrap: wrap; padding: 7px 14px; }
     }
   </style>
@@ -295,7 +296,7 @@ export function renderGuestPage(opts: {
       <span class="brand-pill"><span>Shared via ${brand}</span></span>
       <div class="title-group">
         <h1>${title}</h1>
-        <span class="sub">v${access.item.versionNumber} · Shared with ${guestLabel} · Expires ${expiresLabel}</span>
+        <span class="sub${access.pinned ? " pinned" : ""}">${access.pinned ? "Pinned " : ""}v${access.item.versionNumber}<span class="share-details"> · Shared with ${guestLabel} · Expires ${expiresLabel}</span></span>
       </div>
     </div>
     <div class="actions">

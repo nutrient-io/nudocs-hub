@@ -29,12 +29,12 @@ import {
   describePrincipal,
   ensureOrg,
   findRecordedWorkingCopySave,
+  getGuestInviteState,
   getItem,
   getOrgFeatureOverrides,
   getWorkingCopyStatus,
   listAgentTokens,
   listGrants,
-  listGuestInvites,
   listItemAuditEvents,
   listSlackTeamIdentityBindings,
   listVersions,
@@ -50,6 +50,7 @@ import {
   resolveFeatureFlags,
   resolveGuestAccess,
   restoreVersion,
+  resumeGuestInvite,
   revokeAgentToken,
   revokeGuestInvite,
   type SavedWorkingCopy,
@@ -2647,17 +2648,22 @@ export function createApp(opts: AppOptions) {
 
   // ---- Invited external guests ----
 
-  const guestInviteSchema = z.object({
+  const guestInviteSchema = z.strictObject({
     email: z.string().trim().min(3).max(254),
     display_name: z.string().trim().max(120).optional(),
     expires_in_days: z.number().int().min(1).max(90).optional(),
     allow_download: z.boolean().optional(),
     watermark_text: z.string().trim().max(120).nullable().optional(),
   });
+  const pinnedInviteSchema = guestInviteSchema.extend({ version_id: ops.entityIdSchema });
 
-  const guestInviteJson = (inv: Awaited<ReturnType<typeof listGuestInvites>>[number]) => ({
+  const guestInviteJson = (inv: Awaited<ReturnType<typeof getGuestInviteState>>["invites"][number]) => ({
     id: inv.id,
     item_id: inv.itemId,
+    ...(inv.pinnedVersionId
+      ? { pinned_version_id: inv.pinnedVersionId, pinned_version_number: inv.pinnedVersionNumber }
+      : {}),
+    ...(inv.canResume !== undefined ? { can_resume: inv.canResume } : {}),
     email: inv.email,
     display_name: inv.displayName,
     allow_download: inv.allowDownload,
@@ -2670,23 +2676,29 @@ export function createApp(opts: AppOptions) {
   });
 
   app.get("/api/items/:id/guests", async (c) => {
-    const invites = await listGuestInvites(deps, principalOf(c), ops.canonicalId(c.req.param("id")));
-    return c.json({ invites: invites.map(guestInviteJson) });
+    const state = await getGuestInviteState(deps, principalOf(c), ops.canonicalId(c.req.param("id")));
+    return c.json({
+      invites: state.invites.map(guestInviteJson),
+      pinnable_version_id: state.pinnableVersionId,
+    });
   });
 
-  app.post("/api/items/:id/guests", async (c) => {
+  const inviteGuest = (pin: boolean) => async (c: Context<AuthEnv>) => {
     const { effective } = await effectiveFeaturesFor(c);
     if (!effective.guest_links) {
       throw new HttpError(403, "feature_disabled", "external guest links are disabled for this organisation");
     }
     const raw = await readJson(c.req.raw, SMALL_JSON_BYTES);
-    const body = guestInviteSchema.parse(raw);
+    const body = pin ? pinnedInviteSchema.parse(raw) : guestInviteSchema.parse(raw);
     const created = await createGuestInvite(
       deps,
       principalOf(c),
-      ops.canonicalId(c.req.param("id")),
+      ops.canonicalId(c.req.param("id")) ?? "",
       {
         email: body.email,
+        ...("version_id" in body && typeof body.version_id === "string"
+          ? { pinnedVersionId: body.version_id }
+          : {}),
         displayName: body.display_name,
         expiresInDays: body.expires_in_days,
         allowDownload: body.allow_download,
@@ -2705,6 +2717,23 @@ export function createApp(opts: AppOptions) {
       201,
       { "Cache-Control": "no-store" },
     );
+  };
+  // A pre-pin server would discard an unfamiliar JSON field and create a latest
+  // link. A separate route fails closed when a stale server receives this request.
+  app.post("/api/items/:id/guests", inviteGuest(false));
+  app.post("/api/items/:id/guests/pinned", inviteGuest(true));
+
+  app.post("/api/items/:id/guests/:inviteId/resume", async (c) => {
+    const { effective } = await effectiveFeaturesFor(c);
+    if (!effective.guest_links) throw new HttpError(403, "feature_disabled", "guest links are disabled");
+    const invite = await resumeGuestInvite(
+      deps,
+      principalOf(c),
+      ops.canonicalId(c.req.param("id")),
+      ops.canonicalId(c.req.param("inviteId")),
+      shareActorVerification(c.get("auth")),
+    );
+    return c.json({ invite: guestInviteJson(invite) });
   });
 
   app.delete("/api/items/:id/guests/:inviteId", async (c) => {
@@ -2745,7 +2774,7 @@ export function createApp(opts: AppOptions) {
     );
   });
 
-  // Guests can see only the current version. Recheck the link after the worker finishes,
+  // Guests can see only the selected version. Recheck the link after the worker finishes,
   // including on refusal, before returning either the preview or its fallback card.
   async function prepareGuestHtml(rawToken: string, signal: AbortSignal) {
     let versionId: string | undefined;

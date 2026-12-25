@@ -18,7 +18,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { type Principal, RANK, resolveActor } from "../access.js";
 import { actorFields, deny, runAudited, writeAudit } from "../audit.js";
 import type { Executor } from "../db/client.js";
-import { agents, items, users, versionApprovals, versions } from "../db/schema.js";
+import { agents, guestStaleApprovals, items, users, versionApprovals, versions } from "../db/schema.js";
 import { ForbiddenError, InvalidError, NotFoundError } from "../errors.js";
 import { newId } from "../ids.js";
 import { type CoreDeps, loadItemWithRank, requireItem } from "./common.js";
@@ -38,6 +38,7 @@ export interface ApprovalView {
   versionNumber: number;
   outdated: boolean;
   status: ApprovalStatus;
+  canReapproveForGuests?: boolean;
   note: string | null;
   reviewer: { id: string; email: string; name: string };
   requestedBy: { email: string; name: string } | null;
@@ -152,7 +153,7 @@ async function loadApprovalViews(
   tx: Executor,
   itemId: string,
   currentVersionId: string | null,
-  filter?: { versionId?: string; approvalId?: string },
+  filter?: { versionId?: string; approvalId?: string; guestReviewerId?: string },
 ): Promise<ApprovalView[]> {
   const reviewer = alias(users, "reviewer");
   const requester = alias(users, "requester");
@@ -171,6 +172,12 @@ async function loadApprovalViews(
       createdAt: versionApprovals.createdAt,
       decidedAt: versionApprovals.decidedAt,
       reviewerId: reviewer.id,
+      canReapproveForGuests: filter?.guestReviewerId
+        ? sql<boolean>`${reviewer.id} = ${filter.guestReviewerId} and ${versionApprovals.status} = 'approved'
+            and exists (select 1 from ${guestStaleApprovals} stale
+                        where stale.version_id = ${versionApprovals.versionId}
+                          and stale.reviewer_user_id = ${reviewer.id})`
+        : sql<boolean>`false`,
       reviewerEmail: reviewer.email,
       reviewerName: reviewer.displayName,
       requesterEmail: requester.email,
@@ -202,6 +209,7 @@ async function loadApprovalViews(
     versionNumber: r.versionNumber,
     outdated: currentVersionId !== null && r.versionId !== currentVersionId,
     status: r.status as ApprovalStatus,
+    ...(r.canReapproveForGuests ? { canReapproveForGuests: true } : {}),
     note: r.note,
     reviewer: { id: r.reviewerId, email: r.reviewerEmail, name: r.reviewerName },
     requestedBy:
@@ -262,6 +270,13 @@ export async function listApprovals(
       const revision = item.approvalRevision;
       const approvals = await loadApprovalViews(tx, item.id, item.currentVersionId, {
         ...(filterVersionId ? { versionId: filterVersionId } : {}),
+        ...(item.kind === "html" &&
+        item.dataClass !== "customer" &&
+        actor.agentKind === null &&
+        actor.userId &&
+        actor.userId !== item.ownerUserId
+          ? { guestReviewerId: actor.userId }
+          : {}),
       });
       const forSummary = summaryVersionId ? approvals.filter((a) => a.versionId === summaryVersionId) : [];
       const summary: ApprovalSummary = {

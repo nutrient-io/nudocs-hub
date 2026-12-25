@@ -29,6 +29,14 @@ function ev(partial: Partial<AuditEvent>): AuditEvent {
   };
 }
 
+describe("pinned guest links", () => {
+  it("describes resumption and a denied attempt", () => {
+    const event = ev({ action: "guest.resume", version_id: "ver_2" });
+    expect(describeEvent(event, ctx)).toBe("Alice resumed an external guest link for version 2");
+    expect(describeEvent({ ...event, outcome: "denied" }, ctx)).toContain("resume an external guest link");
+  });
+});
+
 describe("PDF markup events", () => {
   it("words the edit session, a save from markup, a discard and the hub ending a working copy", () => {
     expect(

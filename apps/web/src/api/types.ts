@@ -500,6 +500,7 @@ export interface Approval {
   version_number: number;
   outdated: boolean;
   status: ApprovalStatus;
+  can_reapprove_for_guests?: boolean;
   note: string | null;
   reviewer: { id: string; email: string; name: string };
   requested_by: { email: string; name: string } | null;
@@ -529,11 +530,14 @@ export interface ApprovalList {
 export interface GuestInvite {
   id: string;
   item_id: string;
+  pinned_version_id?: string;
+  pinned_version_number?: number;
+  can_resume?: boolean;
   email: string;
   display_name: string;
   allow_download: boolean;
   watermark_text: string | null;
-  status: "active" | "expired" | "revoked";
+  status: "active" | "expired" | "revoked" | "paused";
   expires_at: string;
   revoked_at: string | null;
   created_at: string;

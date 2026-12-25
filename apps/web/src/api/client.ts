@@ -706,7 +706,10 @@ export function createApiClient(options: ApiClientOptions = {}) {
       ),
 
     // ---- External guest links ----
-    listGuestInvites: (id: string) => request<{ invites: GuestInvite[] }>(`/api/items/${enc(id)}/guests`),
+    listGuestInvites: (id: string) =>
+      request<{ invites: GuestInvite[]; pinnable_version_id?: string | null }>(
+        `/api/items/${enc(id)}/guests`,
+      ),
     createGuestInvite: (
       id: string,
       input: {
@@ -715,11 +718,20 @@ export function createApiClient(options: ApiClientOptions = {}) {
         expires_in_days?: number;
         allow_download?: boolean;
         watermark_text?: string | null;
+        version_id?: string;
       },
     ) =>
-      request<{ invite: GuestInvite; url: string }>(`/api/items/${enc(id)}/guests`, {
+      request<{ invite: GuestInvite; url: string }>(
+        `/api/items/${enc(id)}/guests${input.version_id !== undefined ? "/pinned" : ""}`,
+        {
+          method: "POST",
+          body: input,
+        },
+      ),
+    resumeGuestInvite: (id: string, inviteId: string) =>
+      request<{ invite: GuestInvite }>(`/api/items/${enc(id)}/guests/${enc(inviteId)}/resume`, {
         method: "POST",
-        body: input,
+        body: {},
       }),
     revokeGuestInvite: (id: string, inviteId: string) =>
       request<{ invite: GuestInvite }>(`/api/items/${enc(id)}/guests/${enc(inviteId)}`, {

@@ -155,6 +155,17 @@ export function SharingDialog({
   });
   const [guestEmail, setGuestEmail] = useState("");
   const [guestDays, setGuestDays] = useState("7");
+  const [pin, setPin] = useState<{ id: string; number: number } | null>(null);
+  const guestInvites = guestsQuery.data?.invites ?? [];
+  const hasPausedLinks = guestInvites.some((invite) => invite.status === "paused");
+  // Only the server knows whether a decision predates an objection. An
+  // older server without eligibility data must never enable a pin.
+  const pinAvailable =
+    guestsQuery.isSuccess &&
+    !guestsQuery.isFetching &&
+    guestsQuery.data.pinnable_version_id === item.current_version_id;
+  // Do not silently change an owner's selection if a new draft appears.
+  const stalePin = pin !== null && (pin.id !== item.current_version_id || !pinAvailable);
   const [guestAllowDownload, setGuestAllowDownload] = useState(guestDownloadRequired);
   const [guestWatermark, setGuestWatermark] = useState("");
   const effectiveGuestAllowDownload = guestDownloadRequired || guestAllowDownload;
@@ -164,7 +175,7 @@ export function SharingDialog({
 
   const createGuest = async () => {
     const addr = guestEmail.trim();
-    if (!addr || guestPending) return;
+    if (!addr || guestPending || stalePin) return;
     setGuestPending("create");
     setGuestError(null);
     setCreatedGuestUrl(null);
@@ -174,6 +185,7 @@ export function SharingDialog({
         expires_in_days: Number(guestDays) || 7,
         allow_download: effectiveGuestAllowDownload,
         watermark_text: guestWatermark.trim() || null,
+        ...(pin ? { version_id: pin.id } : {}),
       });
       setCreatedGuestUrl(res.url);
       setGuestEmail("");
@@ -182,6 +194,22 @@ export function SharingDialog({
       toastSuccess(`Guest link created for ${addr}`);
     } catch (err) {
       setGuestError(errorMessage(err));
+      if (pin) void invalidateItem(queryClient, item.id);
+    } finally {
+      setGuestPending(null);
+    }
+  };
+
+  const resumeGuest = async (inviteId: string) => {
+    setGuestPending(`resume:${inviteId}`);
+    setGuestError(null);
+    try {
+      await api.resumeGuestInvite(item.id, inviteId);
+      await queryClient.invalidateQueries({ queryKey: ["item", item.id, "guests"] });
+      toastSuccess("Guest link resumed");
+    } catch (err) {
+      setGuestError(errorMessage(err));
+      void guestsQuery.refetch();
     } finally {
       setGuestPending(null);
     }
@@ -255,7 +283,6 @@ export function SharingDialog({
     p.user_id ? !haveAccessIds.has(p.user_id) : !haveAccessEmails.has(p.email.toLowerCase()),
   );
 
-  const guestInvites = guestsQuery.data?.invites ?? [];
   const activeGuestCount = guestInvites.filter((inv) => inv.status === "active").length;
   const guestTabTitle = activeGuestCount > 0 ? `External guests (${activeGuestCount})` : "External guests";
 
@@ -529,6 +556,32 @@ export function SharingDialog({
           />
         </div>
 
+        {item.kind === "html" ? (
+          <div>
+            <Switch
+              label={`Pin approved v${pin?.number ?? item.current_version_number}`}
+              labelPosition="right"
+              isSelected={pin !== null}
+              isDisabled={guestPending !== null || (!pin && !pinAvailable)}
+              onChange={(checked) =>
+                setPin(checked ? { id: item.current_version_id, number: item.current_version_number } : null)
+              }
+            />
+            <p className={styles.guestHint}>
+              {stalePin
+                ? "The review changed. Clear the pin and check the current version before sharing."
+                : pin
+                  ? `Guests will see v${pin.number} with its current title. A change request pauses access until you resume it after a fresh approval.`
+                  : guestsQuery.isFetching
+                    ? "Checking reviews…"
+                    : guestsQuery.isError
+                      ? "Reviews are unavailable. This link follows the latest version."
+                      : pinAvailable
+                        ? "This link follows the latest version unless you pin it."
+                        : "This link follows the latest version. Pinning requires another person's approval after any change request or withdrawal. All reviews must be complete."}
+            </p>
+          </div>
+        ) : null}
         <div className={styles.guestControlsRow}>
           <div className={styles.guestOptions}>
             <div className={styles.expiresField}>
@@ -557,7 +610,7 @@ export function SharingDialog({
             type="submit"
             label={guestPending === "create" ? "Creating…" : "Create guest link"}
             variant="primary"
-            isDisabled={!guestEmail.trim() || guestPending !== null}
+            isDisabled={!guestEmail.trim() || guestPending !== null || stalePin}
             data-testid="create-guest-link"
           />
         </div>
@@ -581,19 +634,52 @@ export function SharingDialog({
       {guestsQuery.isSuccess ? (
         <div className={`${styles.shareSection} ${styles.sectionDivider}`}>
           <h3 className={styles.sectionTitle}>Guest links</h3>
+          {item.kind === "html" ? (
+            <div>
+              {hasPausedLinks ? (
+                <p className={styles.guestHint}>
+                  Another person must approve the pinned version after the last change request or withdrawal.
+                  Resolve all change requests before resuming.
+                </p>
+              ) : null}
+              <ActionButton
+                label="Refresh reviews"
+                variant="tertiary"
+                size="sm"
+                isDisabled={guestPending !== null || guestsQuery.isFetching}
+                onPress={() => void guestsQuery.refetch()}
+              />
+            </div>
+          ) : null}
           {guestInvites.length > 0 ? (
             <ul className={styles.grants} data-testid="guest-list">
               {guestInvites.map((inv) => (
-                <li key={inv.id} className={styles.grant} data-testid="guest-row" data-email={inv.email}>
+                <li
+                  key={inv.id}
+                  className={`${styles.grant} ${styles.guestRow}`}
+                  data-testid="guest-row"
+                  data-email={inv.email}
+                >
                   <div className={styles.grantWho}>
                     <span className={styles.grantName}>{inv.email}</span>
                     <span className={styles.grantEmail}>
+                      {inv.pinned_version_id ? `Pinned v${inv.pinned_version_number}` : "Latest version"} ·{" "}
                       {inv.status} · expires {inv.expires_at.slice(0, 10)}
                       {inv.allow_download ? " · download" : " · view only"}
                       {inv.watermark_text ? ` · watermark “${inv.watermark_text}”` : ""}
                     </span>
                   </div>
-                  {inv.status === "active" ? (
+                  {inv.status === "paused" ? (
+                    <ActionButton
+                      label="Resume after approval"
+                      variant="tertiary"
+                      size="sm"
+                      aria-label={`Resume ${inv.email} after approval`}
+                      isDisabled={guestPending !== null || guestsQuery.isFetching || inv.can_resume !== true}
+                      onPress={() => void resumeGuest(inv.id)}
+                    />
+                  ) : null}
+                  {inv.status === "active" || inv.status === "paused" ? (
                     <ActionButton
                       label="Revoke"
                       variant="tertiary"

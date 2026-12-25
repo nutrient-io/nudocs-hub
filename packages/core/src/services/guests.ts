@@ -5,7 +5,7 @@
 // - Owner in person creates and revokes guest links (agents refused 403).
 // - Customer-class items are refused (400) until dedicated customer-sharing rules exist.
 // - Uniform 404 on unknown, expired, revoked, or deleted-item guest links.
-// - Strictly scoped to ONE item's current version; zero org directory, zero owner details,
+// - Strictly scoped to ONE item's current version or its pinned HTML version; zero org directory, zero owner details,
 //   zero comments, zero internal connectors, and static-only HTML rendering.
 
 import { createHash, randomBytes } from "node:crypto";
@@ -13,10 +13,19 @@ import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { type Principal, RANK, resolveActor, shareDenialReason } from "../access.js";
 import { actorFields, deny, runAudited, writeAudit } from "../audit.js";
 import { verifyBlob } from "../blobstore/index.js";
-import { blobs, guestInvites, items, versionBlobs, versions } from "../db/schema.js";
+import type { Executor } from "../db/client.js";
+import {
+  blobs,
+  guestInvites,
+  guestStaleApprovals,
+  items,
+  versionApprovals,
+  versionBlobs,
+  versions,
+} from "../db/schema.js";
 import { ConflictError, ForbiddenError, InvalidError, NotFoundError } from "../errors.js";
 import { newId } from "../ids.js";
-import { type CoreDeps, requireItem } from "./common.js";
+import { type CoreDeps, type ItemRow, requireItem } from "./common.js";
 import type { DataClass, ItemKind } from "./items.js";
 import { type ShareActorVerification, verifyActorCredentialTx } from "./sharing.js";
 
@@ -27,13 +36,19 @@ export const MAX_GUEST_EXPIRY_DAYS = 90;
 export const MAX_WATERMARK_LENGTH = 120;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const GUEST_TOKEN_RE = /^ahg_[A-Za-z0-9_-]{32,128}$/;
+// Pre-pin servers accept only ahg_. A pinned link must never serve the current
+// version if a request reaches an older process during an upgrade or rollback.
+const PINNED_TOKEN_PREFIX = "ahgp_";
+const GUEST_TOKEN_RE = /^ahgp?_[A-Za-z0-9_-]{32,128}$/;
 
-export type GuestInviteStatus = "active" | "expired" | "revoked";
+export type GuestInviteStatus = "active" | "expired" | "revoked" | "paused";
 
 export interface GuestInviteView {
   id: string;
   itemId: string;
+  pinnedVersionId: string | null;
+  pinnedVersionNumber?: number;
+  canResume?: boolean;
   email: string;
   displayName: string;
   allowDownload: boolean;
@@ -46,6 +61,7 @@ export interface GuestInviteView {
 }
 
 export interface CreateGuestInviteInput {
+  pinnedVersionId?: string;
   email: string;
   displayName?: string | undefined;
   expiresInDays?: number | undefined;
@@ -56,6 +72,7 @@ export interface CreateGuestInviteInput {
 
 export interface GuestItemAccess {
   inviteId: string;
+  pinned?: boolean;
   orgId: string;
   email: string;
   displayName: string;
@@ -82,8 +99,8 @@ export function hashGuestToken(rawToken: string): string {
   return createHash("sha256").update(rawToken, "utf8").digest("hex");
 }
 
-function generateGuestToken(): string {
-  return `${GUEST_TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
+function generateGuestToken(pinned: boolean): string {
+  return `${pinned ? PINNED_TOKEN_PREFIX : GUEST_TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
 }
 
 function toView(row: typeof guestInvites.$inferSelect, nowMs = Date.now()): GuestInviteView {
@@ -91,10 +108,13 @@ function toView(row: typeof guestInvites.$inferSelect, nowMs = Date.now()): Gues
     ? "revoked"
     : row.expiresAt.getTime() <= nowMs
       ? "expired"
-      : "active";
+      : row.pausedAt
+        ? "paused"
+        : "active";
   return {
     id: row.id,
     itemId: row.itemId,
+    pinnedVersionId: row.pinnedVersionId,
     email: row.email,
     displayName: row.displayName,
     allowDownload: row.allowDownload,
@@ -134,7 +154,8 @@ export async function createGuestInvite(
   const allowDownload = input.allowDownload === true;
 
   const actor = await resolveActor(deps.db, principal);
-  const rawToken = generateGuestToken();
+  const pinned = input.pinnedVersionId !== undefined;
+  const rawToken = generateGuestToken(pinned);
   const tokenHash = hashGuestToken(rawToken);
   const inviteId = newId("guestInvite");
 
@@ -185,6 +206,40 @@ export async function createGuestInvite(
       );
     }
 
+    // Approval changes and version writes take this same item lock. Require
+    // a specific current version, never silently substitute a later revision.
+    if (pinned) {
+      if (item.kind !== "html") {
+        throw deny(
+          actor,
+          "guest.invite",
+          new InvalidError("only HTML guest links can be pinned"),
+          "unsupported_kind",
+          { itemId },
+        );
+      }
+      if (!item.currentVersionId || item.currentVersionId !== input.pinnedVersionId) {
+        throw deny(
+          actor,
+          "guest.invite",
+          new ConflictError("the current version has changed"),
+          "stale_version",
+          { itemId },
+        );
+      }
+      if (!(await pinnableVersion(tx, item))) {
+        throw deny(
+          actor,
+          "guest.invite",
+          new ConflictError(
+            "another person must approve after the last objection and all reviews must be complete",
+          ),
+          "approval_required",
+          { itemId },
+        );
+      }
+    }
+
     const [countRow] = await tx
       .select({ n: sql<number>`count(*)::int` })
       .from(guestInvites)
@@ -209,6 +264,8 @@ export async function createGuestInvite(
         id: inviteId,
         orgId: item.orgId,
         itemId: item.id,
+        pinnedVersionId: input.pinnedVersionId ?? null,
+        pinnedTitle: pinned ? item.title : null,
         email: normalizedEmail,
         displayName,
         tokenHash,
@@ -226,6 +283,7 @@ export async function createGuestInvite(
       action: "guest.invite",
       outcome: "allowed",
       itemId: item.id,
+      ...(pinned ? { versionId: input.pinnedVersionId } : {}),
       detail: {
         inviteId: inserted.id,
         allowDownload,
@@ -239,31 +297,157 @@ export async function createGuestInvite(
   return { invite: toView(row), token: rawToken };
 }
 
+// Use the same predicate for the owner's view and the locked writes. A new
+// invitation also needs all pending reviews to finish. Resuming an existing
+// one excludes both the present owner and the original invitation creator.
+function hasGuestApproval(ownerId: string, action: "issue" | "resume") {
+  const resume = action === "resume";
+  const versionId = resume ? guestInvites.pinnedVersionId : versions.id;
+  return sql<boolean>`coalesce((
+    select bool_or(a.status = 'approved' and stale.version_id is null
+                   and a.reviewer_user_id <> ${ownerId}
+                   ${resume ? sql`and a.reviewer_user_id <> ${guestInvites.createdByUserId}` : sql``})
+           and not bool_or(a.status = 'changes_requested')
+           ${resume ? sql`` : sql`and not bool_or(a.status = 'pending')`}
+    from ${versionApprovals} a
+    left join ${guestStaleApprovals} stale using (version_id, reviewer_user_id)
+    where a.version_id = ${versionId}
+  ), false)`;
+}
+
+async function pinnableVersion(tx: Executor, item: ItemRow): Promise<string | null> {
+  if (item.kind !== "html" || item.dataClass === "customer" || !item.currentVersionId) return null;
+  const [row] = await tx
+    .select({ id: versions.id })
+    .from(versions)
+    .where(
+      and(
+        eq(versions.id, item.currentVersionId),
+        eq(versions.itemId, item.id),
+        hasGuestApproval(item.ownerUserId, "issue"),
+      ),
+    );
+  return row?.id ?? null;
+}
+
+function canResumePin(ownerId: string) {
+  return sql<boolean>`case when ${guestInvites.pausedAt} is null then false else ${hasGuestApproval(ownerId, "resume")} end`;
+}
+
 export async function listGuestInvites(
   deps: CoreDeps,
   principal: Principal,
   itemId: string,
 ): Promise<GuestInviteView[]> {
+  return (await getGuestInviteState(deps, principal, itemId)).invites;
+}
+
+export async function getGuestInviteState(
+  deps: CoreDeps,
+  principal: Principal,
+  itemId: string,
+): Promise<{ invites: GuestInviteView[]; pinnableVersionId: string | null }> {
+  const actor = await resolveActor(deps.db, principal);
+  return runAudited(
+    deps.db,
+    async (tx) => {
+      const { item } = await requireItem(tx, actor, "guest.invite", itemId, RANK.viewer, { lock: false });
+      const reason = shareDenialReason(actor, item.ownerUserId);
+      if (reason) {
+        throw deny(
+          actor,
+          "guest.invite",
+          new ForbiddenError("only the owner can view external guest links"),
+          reason,
+          { itemId: item.id },
+        );
+      }
+      const rows = await tx
+        .select({
+          invite: guestInvites,
+          pinnedVersionNumber: versions.number,
+          canResume: canResumePin(item.ownerUserId),
+        })
+        .from(guestInvites)
+        .leftJoin(versions, eq(guestInvites.pinnedVersionId, versions.id))
+        .where(and(eq(guestInvites.orgId, item.orgId), eq(guestInvites.itemId, item.id)))
+        .orderBy(desc(guestInvites.createdAt), desc(guestInvites.id));
+      const nowMs = Date.now();
+      const invites = rows.map(({ invite, pinnedVersionNumber, canResume }) => {
+        const view = toView(invite, nowMs);
+        return {
+          ...view,
+          ...(pinnedVersionNumber !== null ? { pinnedVersionNumber } : {}),
+          ...(view.status === "paused" ? { canResume } : {}),
+        };
+      });
+      return { invites, pinnableVersionId: await pinnableVersion(tx, item) };
+    },
+    { isolationLevel: "repeatable read" },
+  );
+}
+
+export async function resumeGuestInvite(
+  deps: CoreDeps,
+  principal: Principal,
+  itemId: string,
+  inviteId: string,
+  actorVerification?: ShareActorVerification,
+): Promise<GuestInviteView> {
   const actor = await resolveActor(deps.db, principal);
   return runAudited(deps.db, async (tx) => {
-    const { item } = await requireItem(tx, actor, "guest.invite", itemId, RANK.viewer, { lock: false });
-    const reason = shareDenialReason(actor, item.ownerUserId);
-    if (reason) {
+    await verifyActorCredentialTx(tx, actor, "guest.resume", [], actorVerification, { itemId });
+    const { item } = await requireItem(tx, actor, "guest.resume", itemId, RANK.viewer, { lock: true });
+    if (actor.agentId !== null || item.ownerUserId !== actor.userId) {
       throw deny(
         actor,
-        "guest.invite",
-        new ForbiddenError("only the owner can view external guest links"),
-        reason,
-        { itemId: item.id },
+        "guest.resume",
+        new ForbiddenError("only the owner can resume a link in person"),
+        "not_owner",
+        { itemId },
       );
     }
-    const rows = await tx
-      .select()
+    if (item.kind !== "html" || item.dataClass === "customer") throw new NotFoundError("guest invite");
+    const [row] = await tx
+      .select({ invite: guestInvites, canResume: canResumePin(item.ownerUserId) })
       .from(guestInvites)
-      .where(and(eq(guestInvites.orgId, item.orgId), eq(guestInvites.itemId, item.id)))
-      .orderBy(desc(guestInvites.createdAt), desc(guestInvites.id));
-    const nowMs = Date.now();
-    return rows.map((r) => toView(r, nowMs));
+      .where(
+        and(
+          eq(guestInvites.id, inviteId),
+          eq(guestInvites.itemId, itemId),
+          eq(guestInvites.orgId, item.orgId),
+        ),
+      )
+      .for("update");
+    if (!row?.invite.pinnedVersionId) throw new NotFoundError("guest invite");
+    const { invite, canResume } = row;
+    if (toView(invite).status !== "paused") throw new ConflictError("only a paused link can resume");
+    if (!canResume) {
+      throw new ConflictError(
+        "this version needs another person's approval after the latest objection and no outstanding change requests",
+      );
+    }
+    const [updated] = await tx
+      .update(guestInvites)
+      .set({ pausedAt: null })
+      .where(
+        and(
+          eq(guestInvites.id, inviteId),
+          isNull(guestInvites.revokedAt),
+          sql`${guestInvites.expiresAt} > clock_timestamp()`,
+        ),
+      )
+      .returning();
+    if (!updated) throw new NotFoundError("guest invite");
+    await writeAudit(tx, {
+      ...actorFields(actor),
+      action: "guest.resume",
+      outcome: "allowed",
+      itemId,
+      versionId: invite.pinnedVersionId,
+      detail: { inviteId },
+    });
+    return toView(updated);
   });
 }
 
@@ -330,7 +514,7 @@ export async function revokeGuestInvite(
 }
 
 /**
- * Verifies a raw guest token and returns strictly scoped read access to ONE live item's current
+ * Verifies a raw guest token and returns strictly scoped read access to ONE live item's selected
  * version. Uniformly throws NotFoundError for malformed, unknown, expired, revoked, customer, or
  * deleted-item links so nothing about internal items is leaked.
  */
@@ -343,6 +527,7 @@ export async function resolveGuestAccess(
     throw new NotFoundError("guest link");
   }
   const tokenHash = hashGuestToken(rawToken);
+  const pinned = rawToken.startsWith(PINNED_TOKEN_PREFIX);
   return deps.db.transaction(async (tx) => {
     const [row] = await tx
       .select({
@@ -352,10 +537,18 @@ export async function resolveGuestAccess(
       })
       .from(guestInvites)
       .innerJoin(items, and(eq(items.orgId, guestInvites.orgId), eq(items.id, guestInvites.itemId)))
-      .innerJoin(versions, eq(versions.id, items.currentVersionId))
+      .innerJoin(
+        versions,
+        and(
+          eq(versions.itemId, items.id),
+          eq(versions.id, pinned ? guestInvites.pinnedVersionId : items.currentVersionId),
+        ),
+      )
       .where(
         and(
           eq(guestInvites.tokenHash, tokenHash),
+          pinned ? eq(items.kind, "html") : isNull(guestInvites.pinnedVersionId),
+          isNull(guestInvites.pausedAt),
           isNull(guestInvites.revokedAt),
           sql`${guestInvites.expiresAt} > now()`,
           isNull(items.deletedAt),
@@ -367,10 +560,21 @@ export async function resolveGuestAccess(
       throw new NotFoundError("guest link");
     }
 
-    await tx
+    // A pause or revocation may commit while this request waits to update
+    // the row. Recheck on the write before returning access.
+    const [stillLive] = await tx
       .update(guestInvites)
       .set({ lastAccessedAt: sql`now()` })
-      .where(eq(guestInvites.id, row.invite.id));
+      .where(
+        and(
+          eq(guestInvites.id, row.invite.id),
+          isNull(guestInvites.pausedAt),
+          isNull(guestInvites.revokedAt),
+          sql`${guestInvites.expiresAt} > clock_timestamp()`,
+        ),
+      )
+      .returning({ id: guestInvites.id });
+    if (!stillLive) throw new NotFoundError("guest link");
 
     if (opts.auditOpen !== false) {
       await writeAudit(tx, {
@@ -385,6 +589,7 @@ export async function resolveGuestAccess(
 
     return {
       inviteId: row.invite.id,
+      pinned,
       orgId: row.item.orgId,
       email: row.invite.email,
       displayName: row.invite.displayName,
@@ -393,7 +598,7 @@ export async function resolveGuestAccess(
       expiresAt: row.invite.expiresAt,
       item: {
         id: row.item.id,
-        title: row.item.title,
+        title: row.invite.pinnedTitle ?? row.item.title,
         kind: row.item.kind as ItemKind,
         dataClass: row.item.dataClass as DataClass,
         versionId: row.version.id,
@@ -405,7 +610,7 @@ export async function resolveGuestAccess(
 }
 
 /**
- * Reads the original bytes of a guest-invited item's current version outside any DB transaction.
+ * Reads the original bytes of a guest-invited item's selected version outside any DB transaction.
  * Enforces `allowDownload` when `forDownload` is true.
  */
 export async function readGuestVersionBytes(
@@ -438,6 +643,14 @@ export async function readGuestVersionBytes(
   await opts.beforeRead?.(access, blobRow.size);
   const ref = { namespace: access.orgId, sha256: blobRow.sha256, size: blobRow.size };
   const bytes = verifyBlob(ref, await deps.blobs.get(ref));
+  // A guest can lose access during a slow download. HTML preview endpoints also
+  // recheck access after preparation, before handing back their rendered result.
+  if (opts.forDownload) {
+    const current = await resolveGuestAccess(deps, rawToken, { auditOpen: false });
+    if (!current.allowDownload || current.item.versionId !== access.item.versionId) {
+      throw new NotFoundError("guest link");
+    }
+  }
   return {
     access,
     bytes,
