@@ -1,3 +1,10 @@
+.reviewed {
+  display: grid;
+  gap: 10px;
+  max-height: min(44vh, 440px);
+  overflow: auto;
+  padding: 3px;
+}
 .content,
 .summary,
 .confirm,

@@ -3,6 +3,9 @@
 // handler directly.
 
 import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Client, SERVER_INFO_META_KEY, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { MCP_TOOL_NAMES, mcpBodyLimit, RESERVED_TOOL_NAMES } from "../src/mcp.js";
@@ -129,6 +132,105 @@ function uploadFile(hub: Hub, url: string, token: string, bytes = PDF_BYTES) {
 }
 
 describe("MCP protocol", () => {
+  it("uses the same exact, revocable template selection as the CLI without publishing", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "reviewed-"));
+    const path = join(folder, "catalog.json");
+    const hub = makeHub(t.db, { TEMPLATE_CATALOG_PATH: path });
+    const a = await agent(hub, ["read"]);
+    try {
+      const files = new URL("../../../examples/community/decision-check/", import.meta.url);
+      const html = readFileSync(new URL("template.html", files), "utf8");
+      const manifest = JSON.parse(readFileSync(new URL("manifest.json", files), "utf8"));
+      const save = (entries: unknown[]) =>
+        writeFileSync(path, JSON.stringify({ schemaVersion: 1, templates: entries }));
+      const entry = { manifest, html, tryIt: "Change the attendance." };
+      save([entry]);
+      const search = { action: "search", query: "workshop" };
+      const results = await ok(a.client, "templates", search);
+      const cli = await hub.app.request("/api/cli/templates", json("POST", search, a.headers));
+      expect(cli.status).toBe(200);
+      expect(await cli.json()).toEqual(results);
+      const denied = await hub.app.request(
+        "/api/cli/templates",
+        json("POST", search, devAgent(email("share"), ["share"])),
+      );
+      expect(denied.status).toBe(403);
+      expect(results.templates).toHaveLength(1);
+      expect(results.templates[0]).toMatchObject({
+        title: "Decision check",
+        license: "Apache-2.0",
+        example_brief: manifest.exampleBrief,
+        preview_path: manifest.preview.path,
+      });
+      const selection = {
+        template_id: manifest.templateId,
+        version: manifest.version,
+        sha256: manifest.payload.sha256,
+      };
+      expect(await ok(a.client, "templates", { ...selection, action: "preview" })).toEqual({
+        template: results.templates[0],
+      });
+      const prepare = { ...selection, action: "prepare" };
+      expect((await call(a.client, "templates", prepare)).isError).toBe(true);
+      const confirmed = { ...prepare, confirmed: true };
+      expect((await ok(a.client, "templates", confirmed)).content_base64).toBe(b64(Buffer.from(html)));
+      const failure = async (args: Record<string, unknown>, code: string) => {
+        const error = await call(a.client, "templates", args);
+        expect(error.isError).toBe(true);
+        expect(error.body.error.code).toBe(code);
+      };
+      await failure({ ...confirmed, version: "1.3.0" }, "conflict");
+      await failure({ ...confirmed, sha256: "a".repeat(64) }, "conflict");
+      const remix = {
+        ...entry,
+        parent: selection,
+        manifest: {
+          ...manifest,
+          slug: "remix",
+          templateId: "lake/remix",
+          creatorId: "lake",
+          rights: { ...manifest.rights, fonts: [{ name: "Example type", license: "CC0-1.0" }] },
+          preview: { ...manifest.preview, path: "/template-previews/remix/" },
+          payload: { ...manifest.payload, path: "/templates/remix/original.txt" },
+        },
+      };
+      save([entry, remix]);
+      const pin = { action: "preview", ...selection, template_id: "lake/remix" };
+      const offline = await ok(a.client, "templates", pin);
+      expect(offline.template.original).toEqual({ ...selection, title: manifest.title });
+      expect(offline.template.attribution.fonts).toEqual(remix.manifest.rights.fonts);
+      expect(offline.template.preview_url).toBeUndefined();
+      writeFileSync(
+        path,
+        JSON.stringify({ schemaVersion: 1, templates: [entry, remix], shareOrigin: "https://hub.nudocs.ai" }),
+      );
+      const linked = await ok(a.client, "templates", pin);
+      expect(linked.template.preview_url).toBe("https://hub.nudocs.ai/template-previews/remix/");
+      expect(linked.template.original.link).toContain("/templates/use/example-studio/decision-check/1.0.0/");
+      save([{ ...entry, html: `${html} ` }]);
+      await failure(confirmed, "conflict");
+      for (const change of [
+        { capabilities: ["network"] },
+        { supportedAgents: [] },
+        { rights: { ...manifest.rights, license: "closed" } },
+      ]) {
+        save([{ ...entry, manifest: { ...manifest, ...change } }]);
+        await failure(confirmed, "invalid");
+      }
+      save([{ ...entry, parent: selection }]);
+      expect(await ok(a.client, "templates", search)).toEqual({ templates: [] });
+      await failure(confirmed, "not_found");
+      save([]);
+      expect(await ok(a.client, "templates", search)).toEqual({ templates: [] });
+      await failure(confirmed, "not_found");
+      rmSync(path);
+      await failure(confirmed, "unavailable");
+      expect(await itemCount(hub)).toBe(0);
+    } finally {
+      await a.client.close();
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
   it("server/discover and tools/list show the registered tools with object schemas and descriptions", async () => {
     const hub = makeHub(t.db);
     const a = await agent(hub, ["read"]);
@@ -156,6 +258,7 @@ describe("MCP protocol", () => {
       "state",
       "files",
       "approvals",
+      "templates",
     ]);
     expect(a.client.getInstructions()).toMatch(/call wait on the item/);
     expect(a.client.getInstructions()).toMatch(
