@@ -95,6 +95,8 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: part-controls-${{ matrix.shard }}
+          # A re-run replaces its earlier upload. Left in place, the older one could be the one read.
+          overwrite: true
           path: packages/sandbox/test-reports/controls/
           if-no-files-found: warn
           retention-days: 7
@@ -147,6 +149,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: part-isolation-${{ matrix.engines }}
+          overwrite: true
           path: packages/sandbox/test-results/results-${{ matrix.engines }}.json
           if-no-files-found: warn
           retention-days: 7

@@ -105,8 +105,8 @@ the job. Six jobs run it as `--shard n/6` (`scripts/controls-shard.ts` splits th
 every claimed static test was breached in some shard. The suite itself (`test:isolation`)
 runs beside them as a report only, in two jobs by browser engine: its exit code is ignored, because it fails on purpose and
 its Linux results are not pinned yet. The job uploads the controls
-table, each run's JSON and the suite's `results-chromium.json` and `results-firefox-webkit.json`
-as the artifact `sandbox-isolation-reports`; the Linux baseline is to be pinned from those files in a later
+table, each run's JSON and the suite's `results-chromium.json` and `results-firefox-webkit.json`,
+in a `part-*` folder for each job, as the artifact `sandbox-isolation-reports`; the Linux baseline is to be pinned from those files in a later
 change. Those files are checked, though their results are not
 (`scripts/check-report.ts`): if one is missing, does not parse, has an error outside any test or
 has no results for a project, the job fails with an "Isolation suite report unusable"
@@ -538,5 +538,5 @@ scripts/controls.ts       negative-control runner (test:controls)
 scripts/controls-shard.ts splits its rows over CI jobs and joins the results
 scripts/controls-lib.ts   what a run proved: completed-run checks, credited failures, verdicts
 scripts/controls-bridge.ts  the relay's breach patterns and rows (spread into controls.ts; test/controls-bridge.test.ts)
-scripts/check-report.ts   CI: is the report-only suite run's results.json usable
+scripts/check-report.ts   CI: are the report-only suite runs' results-*.json usable
 ```
