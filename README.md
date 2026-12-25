@@ -72,6 +72,8 @@ DWS_API_KEY='' DWS_RENDITIONS=0 NUDOCS_HUB_IMAGE=ghcr.io/nutrient-io/nudocs-hub-
   docker compose -f docker-compose.local.yml up -d --wait
 ```
 
+> **Docker address pools exhausted?** Manual Compose won’t retry with a different subnet. For a new library, [install CLI 0.1.3](#install-the-cli) and run `nhub up`. On first startup, it retries once if it finds a free private subnet. To keep your existing Compose data, stay with the same Compose project.
+
 Open [hub.localhost:8080](http://hub.localhost:8080) (or your chosen port) and [sign in](#sign-in). To stop Hub and keep its data, run `docker compose -f docker-compose.local.yml down` in the same directory.
 
 </details>
