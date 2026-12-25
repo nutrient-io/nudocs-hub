@@ -1216,8 +1216,16 @@ export async function locateVersionBlob(
   itemId: string,
   versionId: string | null,
   role: string,
+  ownerOnly = false,
 ): Promise<LocatedBlob> {
-  const { item, rank, meta } = await requireItem(tx, actor, action, itemId, RANK.viewer, { lock: false });
+  const { item, rank, meta } = await requireItem(
+    tx,
+    actor,
+    action,
+    itemId,
+    ownerOnly ? RANK.owner : RANK.viewer,
+    { lock: false },
+  );
   const resolvedVersionId = versionId === null ? item.currentVersionId : normalizeId(versionId, "version");
   if (!resolvedVersionId) throw new NotFoundError("version");
   const [row] = await tx
@@ -1283,6 +1291,8 @@ export async function readVersionBytes(
 }
 
 export interface PreparedReadOptions<T> {
+  /** Require owner access both before reading and immediately before delivery. */
+  ownerOnly?: boolean;
   /** Reserve capacity after authorization, before blob I/O. Released even if preparation fails. */
   reserveInput?: (size: number) => Promise<() => void>;
   /** Revalidate the live credential before handing over queued output. */
@@ -1343,7 +1353,7 @@ export async function readVersionPrepared<T>(
   const role = opts.role ?? "original";
   const actor = await resolveActor(deps.db, principal);
   const located = await runAudited(deps.db, async (tx) => {
-    const found = await locateVersionBlob(tx, actor, action, itemId, versionId, role);
+    const found = await locateVersionBlob(tx, actor, action, itemId, versionId, role, opts.ownerOnly);
     opts.accept?.(found.item);
     return found;
   });
@@ -1379,7 +1389,9 @@ export async function readVersionPrepared<T>(
   const auditId = await runAudited(deps.db, async (tx) => {
     const ref = { itemId, versionId: located.versionId };
     await verifyActorCredentialTx(tx, actor, action, actor.scopes ?? [], opts.actorVerification, ref);
-    const { item } = await requireItem(tx, actor, action, itemId, RANK.viewer, { lock: true });
+    const { item } = await requireItem(tx, actor, action, itemId, opts.ownerOnly ? RANK.owner : RANK.viewer, {
+      lock: true,
+    });
     const required = opts.requiredApprovals?.(result) ?? [];
     const approved = required.length ? await listCapabilityApprovals(tx, itemId) : [];
     if (

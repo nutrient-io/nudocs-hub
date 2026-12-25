@@ -35,6 +35,8 @@ export type ViewerStatus =
   | { status: "not_implemented"; message: string };
 
 export interface HubConfig {
+  /** Local draft editor and four-file handoff. Older servers do not expose these routes. */
+  template_drafts?: boolean;
   /** Running hub version and commit SHA; absent on older hubs. */
   version?: string;
   git_sha?: string;
@@ -538,6 +540,8 @@ export interface GuestInvite {
 
 /** Org-level feature flag overrides + effective values (`GET/PUT /api/org/features`). */
 export interface OrgFeaturesResponse {
+  can_review_templates?: boolean;
+  template_review_enabled?: boolean;
   defaults: Record<string, boolean>;
   overrides: Record<string, boolean>;
   effective: Record<string, boolean>;

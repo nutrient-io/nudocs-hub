@@ -8,6 +8,9 @@ import { newId, normalizeId } from "./ids.js";
 export const AUDIT_ACTIONS = [
   "org.create",
   "org.features.update",
+  "template.submit",
+  "template.read",
+  "template.decide",
   "user.create",
   "user.invite", // a user row created by sharing with an email that has never signed in
   "user.sign_in", // written once per person: their first verified sign-in

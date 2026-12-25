@@ -33,7 +33,7 @@ export const ID_PREFIXES = {
 } as const;
 
 type LegacyIdKind = keyof typeof ID_PREFIXES;
-export type IdKind = LegacyIdKind | "workingCopySession";
+export type IdKind = LegacyIdKind | "workingCopySession" | "templateSubmission";
 
 const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const ULID = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i;

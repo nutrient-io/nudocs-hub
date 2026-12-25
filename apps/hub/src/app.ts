@@ -109,6 +109,7 @@ import { setupGuideRoutes } from "./setup-guide.js";
 import type { SlackEvents } from "./slack.js";
 import type { SlackPosts } from "./slack-posts.js";
 import { resolveSubjects } from "./subjects.js";
+import { registerTemplateRoutes, templateReviewAccess } from "./template-submissions.js";
 import { type Kind, STORED_MEDIA_TYPE } from "./validate.js";
 import { sessionProvider, type ViewerProviders, viewerStatuses } from "./viewers.js";
 import { WaitService } from "./waits.js";
@@ -888,6 +889,7 @@ export function createApp(opts: AppOptions) {
   app.get("/api/config", async (c) => {
     const { effective } = await effectiveFeaturesFor(c);
     return c.json({
+      template_drafts: true,
       version: config.appVersion,
       git_sha: config.gitSha,
       auth_mode: config.authMode,
@@ -946,9 +948,17 @@ export function createApp(opts: AppOptions) {
     if (auth.via === "agent")
       throw new HttpError(403, "forbidden", "agent tokens cannot manage feature flags");
     const state = await effectiveFeaturesFor(c);
-    return c.json({ ...state, can_manage: isOrgAdmin(config, auth.user.email) }, 200, {
-      "Cache-Control": "no-store",
-    });
+    return c.json(
+      {
+        ...state,
+        can_manage: isOrgAdmin(config, auth.user.email),
+        ...templateReviewAccess(config, auth.user.email),
+      },
+      200,
+      {
+        "Cache-Control": "no-store",
+      },
+    );
   });
 
   const featureToggleSchema = z.object({
@@ -978,6 +988,8 @@ export function createApp(opts: AppOptions) {
       ? { requireAgentTokensEnabled: { defaults: config.features } }
       : {}),
   });
+
+  registerTemplateRoutes(app, ctx, requireSameUser, shareActorVerification);
 
   app.put("/api/org/features", async (c) => {
     const auth = c.get("auth");

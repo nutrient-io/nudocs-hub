@@ -609,6 +609,7 @@ describe("/api/config", () => {
     const { status, body } = await get(hub, session(email("x")));
     expect(status).toBe(200);
     expect(body).toEqual({
+      template_drafts: true,
       version: "0.0.0-dev",
       git_sha: "dev",
       auth_mode: "dev",

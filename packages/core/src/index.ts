@@ -232,6 +232,7 @@ export {
   setArtifactState,
   stateBridgeModule,
 } from "./services/state.js";
+export * from "./services/template-submissions.js";
 export * from "./services/tokens.js";
 export { waitForSettlingUploads } from "./services/uploads.js";
 export { viewerBridgeModule } from "./services/viewer-capability.js";

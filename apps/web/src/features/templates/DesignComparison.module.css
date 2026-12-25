@@ -1,0 +1,111 @@
+.comparison {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.switcher {
+  display: flex;
+  background: var(--bui-color-background-primary-medium);
+  padding: 3px;
+  border-radius: 10px;
+}
+
+.switcher button {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font: var(--bui-typography-label-sm-medium-font);
+  padding: 6px 12px;
+  color: var(--bui-color-text-secondary);
+  cursor: pointer;
+}
+
+.switcher button:hover {
+  color: var(--bui-color-text-primary);
+}
+
+.switcher button[aria-pressed="true"] {
+  background: var(--bui-color-background-primary-subtle);
+  border-color: var(--bui-color-border-medium);
+  color: var(--bui-color-text-primary);
+}
+
+.switcher button:focus-visible,
+.frame:focus-within {
+  outline: 2px solid var(--bui-color-focused-default);
+  outline-offset: 2px;
+}
+
+.split,
+.single {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.split {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.pane {
+  min-width: 0;
+  margin: 0;
+}
+
+.pane figcaption {
+  margin-bottom: 6px;
+  color: var(--bui-color-text-secondary);
+  font: var(--bui-typography-label-sm-medium-font);
+}
+
+.frame {
+  height: clamp(240px, 44vh, 440px);
+  overflow: hidden;
+  background: white;
+  border: 1px solid var(--bui-color-border-medium);
+  border-radius: 10px;
+}
+
+.frame iframe {
+  display: block;
+  border: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Keep the layout width comparable to the single-pane view. */
+.split .frame {
+  height: clamp(265px, 47vh, 400px);
+}
+
+.split iframe {
+  width: 200%;
+  height: 200%;
+  transform-origin: top left;
+  transform: scale(0.5);
+}
+
+.note {
+  font-size: 0.8125rem;
+}
+
+@media (max-width: 679px) {
+  .bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .switcher button {
+    flex: 1;
+    min-height: 38px;
+  }
+}

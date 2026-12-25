@@ -1,14 +1,45 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { generateDrizzleJson, generateMigration } from "drizzle-kit/api";
+import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { describe, expect, it } from "vitest";
+import { MIGRATIONS_FOLDER, migrateDatabase } from "../src/db/client.js";
 import * as schema from "../src/db/schema.js";
 import { createOrg, createUser, searchOrgUsers } from "../src/services/directory.js";
-import { useTestDatabase } from "./helpers.js";
+import { createTestDatabase, useTestDatabase } from "./helpers.js";
 
 const t = useTestDatabase();
 
 describe("Drizzle migration journal & snapshots", () => {
+  it("adds an empty template queue to an existing Hub without changing existing accounts", async () => {
+    const db = await createTestDatabase({ migrate: false });
+    const dir = await mkdtemp(resolve(tmpdir(), "hub-template-upgrade-"));
+    try {
+      await cp(MIGRATIONS_FOLDER, dir, { recursive: true });
+      const path = resolve(dir, "meta/_journal.json");
+      const journal = JSON.parse(readFileSync(path, "utf8"));
+      journal.entries = journal.entries.slice(0, 1);
+      await writeFile(path, JSON.stringify(journal));
+      await migrate(db.db, { migrationsFolder: dir });
+      const org = await createOrg(db.db, { name: "Before upgrade" });
+      const user = await createUser(db.db, {
+        orgId: org.id,
+        email: "owner@example.test",
+        displayName: "Owner",
+      });
+      expect((await db.sql`SELECT to_regclass('public.template_submissions') AS t`)[0]?.t).toBeNull();
+      await migrateDatabase(db.db);
+      await migrateDatabase(db.db);
+      expect(await db.sql`SELECT id FROM users`).toEqual([{ id: user.id }]);
+      expect(await db.sql`SELECT id FROM template_submissions`).toHaveLength(0);
+    } finally {
+      await db.drop();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("keeps strictly increasing journal indices and timestamps and a coherent latest snapshot", async () => {
     const metaDir = resolve(import.meta.dirname, "../drizzle/meta");
     const journal = JSON.parse(readFileSync(resolve(metaDir, "_journal.json"), "utf8")) as {
