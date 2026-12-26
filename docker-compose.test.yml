@@ -1,0 +1,23 @@
+# Only used by scripts/isolated_tests.py, layered over docker-compose.yml.
+# Clear the development names *and* mounts. Let Docker allocate loopback ports.
+name: nhub-disposable-tests
+volumes: !reset {}
+services:
+  postgres:
+    container_name: !reset null
+    volumes: !reset []
+    tmpfs: ["/var/lib/postgresql/data"]
+    ports: !override
+      - "127.0.0.1::5432"
+  pgbouncer:
+    container_name: !reset null
+    environment:
+      DB_HOST: postgres
+    ports: !override
+      - "127.0.0.1::5432"
+  objectstore:
+    container_name: !reset null
+    volumes: !reset []
+    tmpfs: ["/data"]
+    ports: !override
+      - "127.0.0.1::8333"
