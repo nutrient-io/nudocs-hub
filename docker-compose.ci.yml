@@ -1,0 +1,16 @@
+# CI-only override of docker-compose.yml, chosen by COMPOSE_FILE in .github/workflows/ci.yml.
+# Each CI job starts its own Postgres and throws it away, so it runs in memory and does not wait
+# for the disk. Local development keeps the crash-safe settings of docker-compose.yml.
+services:
+  postgres:
+    command:
+      - postgres
+      - -c
+      - fsync=off
+      - -c
+      - synchronous_commit=off
+      - -c
+      - full_page_writes=off
+    volumes: !reset []
+    tmpfs:
+      - /var/lib/postgresql/data
