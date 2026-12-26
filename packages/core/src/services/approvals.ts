@@ -18,7 +18,16 @@ import { alias } from "drizzle-orm/pg-core";
 import { type Principal, RANK, resolveActor } from "../access.js";
 import { actorFields, deny, runAudited, writeAudit } from "../audit.js";
 import type { Executor } from "../db/client.js";
-import { agents, guestStaleApprovals, items, users, versionApprovals, versions } from "../db/schema.js";
+import {
+  agents,
+  guestStaleApprovals,
+  items,
+  users,
+  versionAlertMutes,
+  versionAlerts,
+  versionApprovals,
+  versions,
+} from "../db/schema.js";
 import { ForbiddenError, InvalidError, NotFoundError } from "../errors.js";
 import { newId } from "../ids.js";
 import { type CoreDeps, loadItemWithRank, requireItem } from "./common.js";
@@ -61,6 +70,7 @@ export interface ApprovalSummary {
 export interface ApprovalListResult {
   approvals: ApprovalView[];
   summary: ApprovalSummary;
+  versionAlertsMuted?: boolean;
 }
 
 export interface ApprovalMutationResult {
@@ -290,10 +300,76 @@ export async function listApprovals(
           forSummary.some((a) => a.status === "pending" && a.reviewer.id === actor.userId),
         revision,
       };
-      return { approvals, summary };
+      if (principal.kind !== "user") return { approvals, summary };
+      // A teammate's sign-off must not make this person look subscribed.
+      const [settings] = await tx
+        .select({
+          muted: sql<boolean>`EXISTS (
+          SELECT 1 FROM ${versionAlertMutes} m
+          WHERE m.item_id = ${item.id} AND m.reviewer_user_id = ${principal.userId}
+        )`,
+          approved: sql<boolean>`EXISTS (
+          SELECT 1 FROM ${versionApprovals} a
+          WHERE a.item_id = ${item.id} AND a.reviewer_user_id = ${principal.userId} AND a.status = 'approved'
+        )`,
+        })
+        .from(items)
+        .where(eq(items.id, item.id));
+      if (!settings?.muted && !settings?.approved) return { approvals, summary };
+      return { approvals, summary, versionAlertsMuted: settings.muted };
     },
     { isolationLevel: "repeatable read" },
   );
+}
+
+/** Muting clears existing alerts. Unmuting only affects future publications. */
+export async function updateVersionAlerts(
+  deps: CoreDeps,
+  principal: Principal,
+  itemId: string,
+  change: { muted: boolean } | { dismissVersionId: string },
+): Promise<void> {
+  const actor = await resolveActor(deps.db, principal);
+  return runAudited(deps.db, async (tx) => {
+    const action = "approval.alerts";
+    const { item } = await requireItem(tx, actor, action, itemId, RANK.viewer, { lock: true });
+    if (principal.kind !== "user") {
+      throw deny(
+        actor,
+        action,
+        new ForbiddenError("only people can manage their own alerts"),
+        "agent_cannot_manage_alerts",
+        { itemId },
+      );
+    }
+    const reviewerUserId = principal.userId;
+    if ("muted" in change) {
+      if (change.muted) {
+        await tx
+          .insert(versionAlertMutes)
+          .values({ orgId: item.orgId, itemId, reviewerUserId })
+          .onConflictDoNothing();
+      } else {
+        await tx
+          .delete(versionAlertMutes)
+          .where(
+            and(eq(versionAlertMutes.itemId, itemId), eq(versionAlertMutes.reviewerUserId, reviewerUserId)),
+          );
+      }
+    }
+    if ("dismissVersionId" in change || change.muted) {
+      await tx
+        .delete(versionAlerts)
+        .where(
+          and(
+            eq(versionAlerts.itemId, itemId),
+            eq(versionAlerts.reviewerUserId, reviewerUserId),
+            "dismissVersionId" in change ? eq(versionAlerts.versionId, change.dismissVersionId) : undefined,
+          ),
+        );
+    }
+    await writeAudit(tx, { ...actorFields(actor), action, outcome: "allowed", itemId });
+  });
 }
 
 /**

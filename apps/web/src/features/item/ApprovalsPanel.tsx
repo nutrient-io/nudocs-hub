@@ -27,6 +27,7 @@ import {
   isOwner,
   itemKeys,
   useApprovals,
+  useVersionAlerts,
 } from "./queries";
 import { usePeopleSuggestions } from "./usePeopleSuggestions";
 
@@ -527,6 +528,8 @@ export function ApprovalsPanel({
     user.id,
   );
   const query = externalQuery ?? internalQuery;
+  const alerts = useVersionAlerts(item.id, user.id);
+  const muted = query.data?.version_alerts_muted;
 
   const internalController = useApprovalsController(item.id, shownVersionId, shownNumber, user.id, editable);
   const { drafts, updateDrafts, submitRequest, decide, cancel } = externalController ?? internalController;
@@ -602,6 +605,18 @@ export function ApprovalsPanel({
           />
         ) : null}
       </div>
+
+      {muted !== undefined ? (
+        <div>
+          <ActionButton
+            label={muted ? "Unmute version alerts" : "Mute version alerts"}
+            variant="secondary"
+            size="sm"
+            isDisabled={alerts.isPending || query.isFetching || query.isError}
+            onPress={() => alerts.mutate({ muted: !muted })}
+          />
+        </div>
+      ) : null}
 
       {query.isError && query.data ? (
         <div data-testid="approvals-refresh-error">

@@ -524,6 +524,7 @@ export interface ApprovalSummary {
 
 export interface ApprovalList {
   item_id: string;
+  version_alerts_muted?: boolean;
   approvals: Approval[];
   summary: ApprovalSummary;
 }
@@ -608,6 +609,13 @@ export interface DashboardPendingApproval {
 
 export interface DashboardReviewEntry {
   item: Item;
+  version_alert_count: number;
+  version_alerts: {
+    version_id: string;
+    version_number: number;
+    approved_version_number: number;
+    message: string | null;
+  }[];
   pending_approval: DashboardPendingApproval | null;
   waiting_threads: DashboardWaitingThread[];
   waiting_thread_count: number;

@@ -63,6 +63,8 @@ describe("findCachedItem", () => {
       review_items: [
         {
           item: reviewItem,
+          version_alert_count: 0,
+          version_alerts: [],
           pending_approval: null,
           waiting_threads: [],
           waiting_thread_count: 0,

@@ -84,6 +84,7 @@ export const AUDIT_ACTIONS = [
   "approval.request",
   "approval.decide",
   "approval.cancel",
+  "approval.alerts",
   // Invited external guests. Details hold inviteId and counts, never raw guest tokens.
   "guest.invite",
   "guest.revoke",

@@ -1873,6 +1873,13 @@ export async function dashboard(ctx: OpsContext, principal: Principal) {
     },
     review_items: summary.reviewItems.map((entry) => ({
       item: itemJson(entry.item, ctx.config),
+      version_alert_count: entry.versionAlerts[0]?.total ?? 0,
+      version_alerts: entry.versionAlerts.map((alert) => ({
+        version_id: alert.versionId,
+        version_number: alert.versionNumber,
+        approved_version_number: alert.approvedVersionNumber,
+        message: alert.message,
+      })),
       pending_approval: entry.pendingApproval
         ? {
             id: entry.pendingApproval.id,
@@ -2001,6 +2008,7 @@ export async function listItemApprovals(
   return {
     item_id: itemId,
     approvals: res.approvals.map(approvalJson),
+    version_alerts_muted: res.versionAlertsMuted,
     summary: approvalSummaryJson(res.summary),
   };
 }

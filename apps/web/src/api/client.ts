@@ -676,6 +676,15 @@ export function createApiClient(options: ApiClientOptions = {}) {
       request<{ deleted: true }>(`/api/items/${enc(id)}/files/${enc(fileId)}`, { method: "DELETE" }),
 
     // ---- Version approvals / sign-offs ----
+    updateVersionAlerts: (
+      id: string,
+      userId: string,
+      change: { muted: boolean } | { dismiss_version_id: string },
+    ) =>
+      request<{ ok: true }>(`/api/items/${enc(id)}/version-alerts`, {
+        method: "POST",
+        body: { ...change, as_user: userId },
+      }),
     listApprovals: (id: string, versionId?: string, opts?: { summaryOnly?: boolean; signal?: AbortSignal }) =>
       request<ApprovalList>(
         `/api/items/${enc(id)}/approvals${q({

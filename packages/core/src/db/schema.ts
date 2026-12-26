@@ -1723,6 +1723,65 @@ export const guestStaleApprovals = pgTable(
   ],
 );
 
+// Only outstanding alerts are stored. Both versions must belong to this item,
+// and the earlier one must be a decision by this recipient.
+export const versionAlerts = pgTable(
+  "version_alerts",
+  {
+    orgId: uuid("org_id").notNull(),
+    itemId: uuid("item_id").notNull(),
+    reviewerUserId: uuid("reviewer_user_id").notNull(),
+    versionId: uuid("version_id").notNull(),
+    approvedVersionId: uuid("approved_version_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ name: "version_alerts_pk", columns: [t.reviewerUserId, t.versionId] }),
+    index("version_alerts_item_reviewer_idx").on(t.itemId, t.reviewerUserId),
+    foreignKey({
+      name: "version_alerts_item_fk",
+      columns: [t.orgId, t.itemId],
+      foreignColumns: [items.orgId, items.id],
+    }),
+    foreignKey({
+      name: "version_alerts_version_fk",
+      columns: [t.itemId, t.versionId],
+      foreignColumns: [versions.itemId, versions.id],
+    }),
+    foreignKey({
+      name: "version_alerts_approved_version_fk",
+      columns: [t.itemId, t.approvedVersionId],
+      foreignColumns: [versions.itemId, versions.id],
+    }),
+    foreignKey({
+      name: "version_alerts_approval_fk",
+      columns: [t.approvedVersionId, t.reviewerUserId],
+      foreignColumns: [versionApprovals.versionId, versionApprovals.reviewerUserId],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const versionAlertMutes = pgTable(
+  "version_alert_mutes",
+  {
+    orgId: uuid("org_id").notNull(),
+    itemId: uuid("item_id").notNull(),
+    reviewerUserId: uuid("reviewer_user_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ name: "version_alert_mutes_pk", columns: [t.itemId, t.reviewerUserId] }),
+    foreignKey({
+      name: "version_alert_mutes_item_fk",
+      columns: [t.orgId, t.itemId],
+      foreignColumns: [items.orgId, items.id],
+    }),
+    foreignKey({
+      name: "version_alert_mutes_reviewer_fk",
+      columns: [t.orgId, t.reviewerUserId],
+      foreignColumns: [users.orgId, users.id],
+    }),
+  ],
+);
+
 // Added in 0028. Scoped per-item external guest invitations.
 // Zero raw tokens are stored. Pinned HTML invitations preserve the approved version
 // and title shown when shared. Existing invitations continue to follow the latest.

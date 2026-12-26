@@ -10,7 +10,16 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { type Principal, RANK, resolveActor, roleRankSql, visibleItemWhere } from "../access.js";
-import { capabilityGrants, items, users, versionApprovals, versionBlobs, versions } from "../db/schema.js";
+import {
+  capabilityGrants,
+  items,
+  users,
+  versionAlerts,
+  versionApprovals,
+  versionBlobs,
+  versions,
+} from "../db/schema.js";
+import { uuidToUlid } from "../ids.js";
 import { CAPABILITIES_ROLE, declaredCapabilities } from "./capabilities.js";
 import { listCollectionsForItems } from "./collections.js";
 import {
@@ -47,8 +56,17 @@ export interface DashboardPendingApproval {
   createdAt: Date;
 }
 
+interface DashboardVersionAlert {
+  versionId: string;
+  versionNumber: number;
+  approvedVersionNumber: number;
+  message: string | null;
+  total: number;
+}
+
 export interface DashboardReviewEntry {
   item: ItemView;
+  versionAlerts: DashboardVersionAlert[];
   pendingApproval: DashboardPendingApproval | null;
   waitingThreads: DashboardWaitingThread[];
   waitingThreadCount: number;
@@ -106,11 +124,33 @@ export async function getDashboardSummary(
   }
   const uid = actor.userId;
 
+  // Read alerts in the same statement as the live, non-link access check below.
+  // Bound the preview, keeping older entries available as newer ones are dismissed.
+  const alerts =
+    actor.agentKind === null
+      ? sql<DashboardVersionAlert[]>`(
+    SELECT coalesce(json_agg(preview ORDER BY preview."versionNumber" DESC), '[]'::json)
+    FROM (
+      SELECT newer.id AS "versionId", newer.number AS "versionNumber",
+             prior.number AS "approvedVersionNumber",
+             CASE WHEN length(newer.message) > 240 THEN left(newer.message, 239) || '…' ELSE newer.message END AS message,
+             count(*) OVER () AS total
+      FROM ${versionAlerts} a
+      JOIN ${versions} newer ON newer.id = a.version_id
+      JOIN ${versions} prior ON prior.id = a.approved_version_id
+      WHERE a.org_id = ${items.orgId} AND a.item_id = ${items.id} AND a.reviewer_user_id = ${uid}
+      ORDER BY newer.number DESC
+      LIMIT 3
+    ) preview
+  )`
+      : sql<DashboardVersionAlert[]>`'[]'::json`;
+
   // Candidate items: match SQL review triggers OR owned HTML items with a capabilities blob
   // (so partially-approved HTML capability declarations are also checked accurately below).
   const candidateRows = await deps.db
     .select({
       item: items,
+      alerts,
       rank: roleRankSql(actor, { includeLink: true }),
       hasCapBlob: sql<boolean>`(
         ${items.ownerUserId} = ${uid}
@@ -166,7 +206,8 @@ export async function getDashboardSummary(
     actor.orgId,
     candidateRows.map((r) => r.item.currentVersionId),
   );
-  const views = candidateRows.map(({ item, rank, hasCapBlob: _hasCapBlob, ...meta }) => {
+  const alertsByItem = new Map(candidateRows.map((row) => [row.item.id, row.alerts]));
+  const views = candidateRows.map(({ item, rank, alerts: _alerts, hasCapBlob: _hasCapBlob, ...meta }) => {
     const view = toItemView(item, rank, meta);
     view.collections = colMap.get(item.id) ?? [];
     view.hasCover = item.currentVersionId !== null && readyCoverVersions.has(item.currentVersionId);
@@ -378,12 +419,18 @@ export async function getDashboardSummary(
   const allEntries: DashboardReviewEntry[] = [];
   for (const view of views) {
     const pendingApproval = approvalByItem.get(view.id) ?? null;
+    // JSON aggregates bypass the connection's UUID column codec.
+    const versionAlerts = (alertsByItem.get(view.id) ?? []).map((alert) => ({
+      ...alert,
+      versionId: uuidToUlid(alert.versionId),
+    }));
     const threadBucket = threadsByItem.get(view.id);
     const waitingThreads = threadBucket?.threads ?? [];
     const waitingThreadCount = threadBucket?.total ?? 0;
     const unapprovedCapabilities = unapprovedCapsByItem.get(view.id) ?? 0;
 
-    if (!pendingApproval && waitingThreadCount === 0 && unapprovedCapabilities === 0) continue;
+    if (!pendingApproval && !versionAlerts.length && waitingThreadCount === 0 && unapprovedCapabilities === 0)
+      continue;
 
     const timestamps = [
       pendingApproval?.createdAt.getTime() ?? 0,
@@ -394,6 +441,7 @@ export async function getDashboardSummary(
 
     allEntries.push({
       item: view,
+      versionAlerts,
       pendingApproval,
       waitingThreads,
       waitingThreadCount,

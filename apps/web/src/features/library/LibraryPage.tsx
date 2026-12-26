@@ -23,6 +23,7 @@ import table from "../../components/table.module.css";
 import { ActionButton, SearchInput, Tag } from "../../components/ui";
 import { DATA_CLASS_LABEL, KIND_LABEL, ROLE_LABEL } from "../../lib/format";
 import { toastError, toastSuccess } from "../../lib/toasts";
+import { useVersionAlerts } from "../item/queries";
 import { isEditableTarget } from "../item/useItemShortcuts";
 import { TemplateDialog } from "../templates/TemplateDialog";
 import styles from "./LibraryPage.module.css";
@@ -172,6 +173,52 @@ function ReviewPill({ item }: { item: Item }) {
   );
 }
 
+function VersionAlerts({ entry }: { entry: DashboardReviewEntry }) {
+  const { user } = useSignedIn();
+  const alerts = useVersionAlerts(entry.item.id, user.id);
+  const older = entry.version_alert_count - entry.version_alerts.length;
+  return (
+    <div className={styles.versionAlerts}>
+      {entry.version_alerts.map((alert) => {
+        const href = itemPath(entry.item.id, alert.version_id);
+        return (
+          <div key={alert.version_id} className={styles.versionAlert} data-testid="version-alert">
+            <div className={styles.alertActions}>
+              <a className={styles.versionLink} href={href} onClick={linkClick(href)}>
+                Open v{alert.version_number}
+              </a>
+              <ActionButton
+                variant="ghost"
+                size="sm"
+                label="Dismiss"
+                aria-label={`Dismiss v${alert.version_number} alert`}
+                isDisabled={alerts.isPending}
+                onPress={() => alerts.mutate({ dismiss_version_id: alert.version_id })}
+              />
+            </div>
+            <p>
+              Your approval of v{alert.approved_version_number} does not carry over to v{alert.version_number}
+              .
+            </p>
+            {alert.message ? <p className={styles.versionMessage}>{alert.message}</p> : null}
+          </div>
+        );
+      })}
+      {older > 0 ? (
+        <span>
+          {older} older {older === 1 ? "alert" : "alerts"}. Dismiss one above to see more.
+        </span>
+      ) : null}
+      <ActionButton
+        label="Mute version alerts"
+        size="sm"
+        isDisabled={alerts.isPending}
+        onPress={() => alerts.mutate({ muted: true })}
+      />
+    </div>
+  );
+}
+
 function DashboardReviewCard({ entry }: { entry: DashboardReviewEntry }) {
   const itemHref = itemPath(entry.item.id);
   const commentsHref = itemPath(entry.item.id, null, { panel: "comments" });
@@ -219,6 +266,8 @@ function DashboardReviewCard({ entry }: { entry: DashboardReviewEntry }) {
           ) : null}
         </div>
       ) : null}
+
+      {entry.version_alerts?.length ? <VersionAlerts entry={entry} /> : null}
 
       {entry.waiting_threads.length > 0 ? (
         <div className={styles.waitingThreadList}>
@@ -646,10 +695,15 @@ export function LibraryPage({
   const showCollectionsRow = shouldShowCollectionsRow(collections.length, creating, collectionId);
 
   const dashboardQuery = useQuery({
-    queryKey: dashboardKey,
+    queryKey: isReviewView ? [...dashboardKey, "review"] : dashboardKey,
     queryFn: () => api.dashboard(),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchInterval: 30_000,
   });
-  const dashboard = dashboardQuery.data;
+  // Check access on inbox entry and on return from an item before rendering personal alerts.
+  const dashboard =
+    dashboardQuery.isFetchedAfterMount && dashboardQuery.isSuccess ? dashboardQuery.data : undefined;
   const reviewItemCount = dashboard?.counts.review_items ?? 0;
   const reviewEntries = dashboard?.review_items ?? [];
   const filteredReviewEntries = useMemo(() => {
@@ -1081,7 +1135,9 @@ export function LibraryPage({
 
             {isReviewView ? (
               <>
-                {dashboardQuery.isPending ? <Loading label="Loading your review queue…" /> : null}
+                {!dashboard && !dashboardQuery.isError ? (
+                  <Loading label="Loading your review queue…" />
+                ) : null}
                 {dashboardQuery.isError ? (
                   <ErrorState
                     title="Could not load your review queue"
@@ -1089,7 +1145,7 @@ export function LibraryPage({
                     onRetry={() => void dashboardQuery.refetch()}
                   />
                 ) : null}
-                {dashboardQuery.isSuccess && filteredReviewEntries.length === 0 && !debouncedQuery ? (
+                {dashboard && filteredReviewEntries.length === 0 && !debouncedQuery ? (
                   <EmptyState title="You're all caught up">
                     <p>No artifacts are currently waiting for your review.</p>
                     <p>
@@ -1103,7 +1159,7 @@ export function LibraryPage({
                     </p>
                   </EmptyState>
                 ) : null}
-                {dashboardQuery.isSuccess && filteredReviewEntries.length === 0 && debouncedQuery ? (
+                {dashboard && filteredReviewEntries.length === 0 && debouncedQuery ? (
                   <EmptyState title="No matching reviews">
                     <p>No waiting artifact matches your search.</p>
                     <p>
