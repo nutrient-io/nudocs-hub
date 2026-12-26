@@ -12,11 +12,18 @@
 //
 //   node --import tsx scripts/controls.ts
 //   node --import tsx scripts/controls.ts --only STATIC_NO_SANITISER
+//
+// CI splits the rows over jobs, then joins them (controls-shard.ts). A shard leaves the static
+// load-bearing check to the join, which also fails when any row did not run:
+//
+//   node --import tsx scripts/controls.ts --shard 2/6
+//   node --import tsx scripts/controls.ts --merge <directory of controls-shard-*.json>
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { BRIDGE_BREACHES, BRIDGE_ROWS } from "./controls-bridge.js";
 import { type Breaches, cell, judgeRow, type Result, type Row, readRun } from "./controls-lib.js";
+import { mergeShards, parseShard, planShards, type ShardReport } from "./controls-shard.js";
 
 const ALL = ["chromium", "chromium-proxy", "firefox", "webkit"];
 const CHR = ["chromium"];
@@ -229,9 +236,16 @@ for (const r of ROWS)
       if (!BREACHES[id]) throw new Error(`row ${r.name}: no breach assertion for ${id}`);
 
 const args = process.argv.slice(2);
-const only = args.includes("--only") ? args[args.indexOf("--only") + 1] : undefined;
+const option = (name: string) => (args.includes(name) ? (args[args.indexOf(name) + 1] ?? "") : undefined);
+const only = option("--only");
+const shardText = option("--shard");
+const mergeDir = option("--merge");
+if ([only, shardText, mergeDir].filter((o) => o !== undefined).length > 1)
+  throw new Error("--only, --shard and --merge do not combine");
+const shard = shardText === undefined ? undefined : parseShard(shardText);
 let rows = ROWS;
 if (only) rows = rows.filter((r) => r.name.startsWith(only));
+if (shard) rows = planShards(ROWS, shard.count)[shard.shard - 1] as Row[];
 
 const OUT = join(process.cwd(), "test-reports", "controls");
 mkdirSync(OUT, { recursive: true });
@@ -263,10 +277,24 @@ const baseline = (projects: string[], grep?: string): Result => {
 
 const lines: string[] = [];
 let bad = 0;
-const staticBreached = new Map<string, Set<string>>(); // test id -> projects it newly-failed in
+let staticBreached = new Map<string, Set<string>>(); // test id -> projects it newly-failed in
+const judged: ShardReport["rows"] = [];
 lines.push("| switch | scope | expected to newly fail | actually newly failed | verdict |");
 lines.push("|---|---|---|---|---|");
-for (const row of rows) {
+if (mergeDir !== undefined) {
+  // Each shard's files stay in a folder of their own: shards that share a baseline name it alike.
+  const files = readdirSync(mergeDir, { recursive: true, encoding: "utf8" }).filter((f) =>
+    /^controls-shard-\d+\.json$/.test(basename(f)),
+  );
+  const merged = mergeShards(
+    ROWS,
+    files.map((f) => JSON.parse(readFileSync(join(mergeDir, f), "utf8")) as ShardReport),
+  );
+  lines.push(...merged.lines);
+  bad = merged.bad;
+  staticBreached = merged.staticBreached;
+}
+for (const row of mergeDir === undefined ? rows : []) {
   const base = baseline(row.projects, row.grep);
   const res = run(row.name, row.env, row.projects, row.grep);
   const { newly, verdict, bad: rowBad } = judgeRow(row, base, res, BREACHES);
@@ -300,10 +328,20 @@ for (const row of rows) {
     verdict,
   ];
   lines.push(`| ${cells.map(cell).join(" | ")} |`);
+  judged.push({ name: row.name, line: lines[lines.length - 1] as string, bad: rowBad });
   process.stderr.write(`    -> ${lines[lines.length - 1]}\n`);
 }
-// Static load-bearing check: every claimed static test must be breached by some control.
-const ranStatic = rows.some((r) => r.grep === STATIC || r.grep === "S3 ");
+if (shard) {
+  const report: ShardReport = {
+    ...shard,
+    rows: judged,
+    staticBreached: Object.fromEntries([...staticBreached].map(([id, projects]) => [id, [...projects]])),
+  };
+  writeFileSync(join(OUT, `controls-shard-${shard.shard}.json`), `${JSON.stringify(report, null, 2)}\n`);
+}
+// Static load-bearing check: every claimed static test must be breached by some control. One
+// shard cannot tell (the breach may be in another), so there the join checks it.
+const ranStatic = !shard && rows.some((r) => r.grep === STATIC || r.grep === "S3 ");
 const loadBearing: string[] = [];
 if (ranStatic) {
   loadBearing.push("", "Static load-bearing (a claim with no control that can breach it proves nothing):");
@@ -320,5 +358,6 @@ if (ranStatic) {
 const table = lines.join("\n") + loadBearing.join("\n");
 writeFileSync(join(OUT, "controls-table.md"), `${table}\n`);
 console.log(`\n${table}\n`);
-console.log(bad ? `CONTROLS: ${bad} issue(s)` : "CONTROLS: all expected failures observed");
+const scope = shard ? ` in shard ${shard.shard}/${shard.count}` : "";
+console.log(bad ? `CONTROLS: ${bad} issue(s)${scope}` : `CONTROLS: all expected failures observed${scope}`);
 process.exit(bad ? 1 : 0);
