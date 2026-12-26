@@ -245,6 +245,44 @@ test("line breaks, hidden text and signed changes stay outdated while offscreen 
   await expect(page.getByTestId("page-comment-marker")).toHaveCount(1);
 });
 
+test("currency sign changes leave comments outdated while unchanged amounts keep their pins", async ({
+  page,
+  request,
+}) => {
+  await devSignIn(page, uniqueEmail("review"));
+  const token = await sessionToken(page);
+  const changed = ["$84,000", "€135", "£360"];
+  const unchanged = ["¥440", "−$510"];
+  const amounts = [...changed, ...unchanged];
+  const rows = (values: string[]) => report(values.map((amount) => `<p>${amount}</p>`).join(""));
+  const { item } = await agentPublishHtml(request, token, {
+    title: "Ledger",
+    html: rows(amounts),
+  });
+  for (const quote of amounts) {
+    await agentStartThread(request, token, item.id, { body: `Check ${quote}`, quote });
+  }
+  await agentAddVersion(
+    request,
+    token,
+    item.id,
+    rows(["−$84,000", "- €135", "(£360)", ...unchanged]),
+    "Correct signs",
+  );
+  await page.goto(`/i/${item.id}`);
+  await waitForArtifact(page);
+  await page.getByTestId("pill-comments").click();
+  const panel = page.getByTestId("comments-panel");
+  const thread = (amount: string) => panel.getByTestId("thread").filter({ hasText: `Check ${amount}` });
+  // Wait for a successful match before asserting the others stayed outdated.
+  for (const amount of unchanged) await expect(thread(amount).getByText("From v1")).toBeVisible();
+  for (const amount of changed) {
+    await expect(thread(amount).getByText("Outdated")).toBeVisible();
+    await expect(thread(amount).getByRole("button", { name: "Show on page" })).toHaveCount(0);
+  }
+  await expect(page.getByTestId("page-comment-marker")).toHaveCount(unchanged.length);
+});
+
 test("v3 keeps v1 and v2 origins separate and drops a deleted quote without losing replies", async ({
   page,
   request,

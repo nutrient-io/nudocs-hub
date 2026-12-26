@@ -52,6 +52,38 @@ describe("matching earlier HTML comments", () => {
     expect(locatePassage(page("Return: 12%"), { exact: "12%" })).toMatchObject({ start: 8, end: 11 });
     expect(locatePassage(page("−12%"), { exact: "−12%" })).toMatchObject({ start: 0, end: 4 });
   });
+  it("rejects a new minus before the currency symbol or the digits, even across a selection boundary", () => {
+    for (const symbol of ["$", "€", "£", "¥", "₹"]) {
+      for (const sign of ["−", "-"]) {
+        for (const space of ["", " "]) {
+          const prefix = symbol + space;
+          const amount = `${prefix}84,000`;
+          const loss = page(sign + space + amount);
+          expect(locatePassage(loss, { exact: amount })).toBe("orphaned");
+          expect(locatePassage(loss, { exact: "84,000", prefix })).toBe("orphaned");
+          expect(locatePassage(loss, { exact: "84,000" })).toBe("orphaned");
+          const signAfterSymbol = page(`${prefix}${sign}${space}84,000`);
+          expect(locatePassage(signAfterSymbol, { exact: "84,000" })).toBe("orphaned");
+        }
+      }
+    }
+  });
+  it("rejects accounting parentheses around an amount without rejecting a parenthetical sentence", () => {
+    expect(locatePassage(page("($84,000)"), { exact: "$84,000" })).toBe("orphaned");
+    expect(locatePassage(page("( € 84,000 )"), { exact: "84,000", prefix: "€ " })).toBe("orphaned");
+    expect(locatePassage(page("(84,000 £)"), { exact: "84,000" })).toBe("orphaned");
+    expect(locatePassage(page("($84,000 budget)"), { exact: "$84,000" })).toMatchObject({ start: 1 });
+  });
+  it("respects explicit signs in the quote or context and unchanged amounts", () => {
+    expect(locatePassage(page("−$84,000"), { exact: "−$84,000" })).toMatchObject({ start: 0 });
+    expect(locatePassage(page("−$84,000"), { exact: "$84,000", prefix: "−" })).toMatchObject({ start: 1 });
+    expect(locatePassage(page("- £ 42"), { exact: "42", prefix: "- £ " })).toMatchObject({ start: 4 });
+    expect(locatePassage(page("($400)"), { exact: "400", prefix: "($", suffix: ")" })).toMatchObject({
+      start: 2,
+    });
+    expect(locatePassage(page("Budget: $84,000"), { exact: "$84,000" })).toMatchObject({ start: 8 });
+    expect(locatePassage(page("−\n€12"), { exact: "€12" })).toMatchObject({ start: 2 });
+  });
   it("only projects offsets, never an old quote, context, element id or point", () => {
     const pin = {
       thread_id: "old",

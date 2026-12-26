@@ -33,12 +33,24 @@ export function locatePassage(page: Snapshot, quote: TextQuote): PassageRange | 
   const start = at + before.length;
   const end = start + exact.length;
   // Don't carry a bare word or number into a longer one ("12" becoming "120" or "12.5").
-  const left = page.text.slice(Math.max(0, start - 3), start);
-  const right = page.text.slice(end, end + 3);
+  // Allow for a sign, two normalized spaces and a currency symbol of up to two UTF-16 units.
+  const left = page.text.slice(Math.max(0, start - 5), start);
+  const right = page.text.slice(end, end + 5);
   if (!before && wordAtStart.test(exact) && wordAtEnd.test(left)) return "orphaned";
   if (!after && wordAtEnd.test(exact) && wordAtStart.test(right)) return "orphaned";
-  if (!before.trim() && /^\d/.test(exact) && /(?:\d[.,]|[-−] ?)$/.test(left)) return "orphaned";
+  if (!before.trim() && /^\d/.test(exact) && /\d[.,]$/.test(left)) return "orphaned";
   if (!after && /\d$/.test(exact) && /^[.,]\d/.test(right)) return "orphaned";
+  // A sign outside the saved context can change the amount even when the currency symbol
+  // is inside the quote or its prefix. Spaces here must never cross a block boundary.
+  if (/^(?:\p{Sc} ?)?\d/u.test(exact)) {
+    const sign = /([-−(]) ?(?:\p{Sc} ?)?$/u.exec(left);
+    if (sign && sign[0].length > before.length) {
+      if (sign[1] !== "(") return "orphaned";
+      if (/^(?:\p{Sc} ?)?\d[\d., ]*(?:%|\p{Sc})?$/u.test(exact) && /^ ?(?:\p{Sc} ?)?\)/u.test(right)) {
+        return "orphaned";
+      }
+    }
+  }
   return { kind: "passage", start, end, revision: page.revision };
 }
 
