@@ -3,11 +3,12 @@ import type {
   CommentPoint,
   CommentTransport,
   HtmlCommentAnchor,
+  PassageRange,
 } from "@artifact-hub/sandbox/client";
 import { useQuery } from "@tanstack/react-query";
 import { type CSSProperties, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ApiError } from "../../../api/client";
-import type { CommentAnchors, Item, Version } from "../../../api/types";
+import type { Item, Version } from "../../../api/types";
 import { api } from "../../../app/api";
 import { getUserInitials } from "../../../components/AccountMenu";
 import {
@@ -20,6 +21,7 @@ import {
 import { Tip } from "../../../components/Tip";
 import { XIcon } from "../../../components/ui";
 import { COMMENT_ACTIVITY_POLL_MS } from "../../../lib/comments";
+import { type PagePin, pagePins } from "../../../lib/passages";
 import { NewThread, PageCommentThread } from "../CommentsPanel";
 import { itemKeys } from "../queries";
 import styles from "./HtmlComments.module.css";
@@ -28,9 +30,9 @@ import type { CommentDisplay, HtmlCommentControls } from "./types";
 type Point = Omit<CommentPoint, "index">;
 type DockPosition = "bottom" | "left";
 type SelectionDraft = { anchor: HtmlCommentAnchor; x: number; y: number };
-type Popover = { key: string; anchor: CommentAnchor; point?: Point } & (
-  | { kind: "draft" }
-  | { kind: "thread"; reveal?: boolean }
+type Popover = { key: string; point?: Point } & (
+  | { kind: "draft"; anchor: CommentAnchor }
+  | { kind: "thread"; anchor: CommentAnchor | PassageRange; reveal?: boolean }
 );
 /** An agent's mark for a 24px marker: a robot head, drawn for that size. */
 function AgentMark() {
@@ -51,7 +53,7 @@ const SIDEBAR_DRAFT = "draft-sidebar";
 const MARKER_STEP = 22;
 
 const DOCK_STORAGE_KEY = "ah.dockPosition";
-const NO_ANCHORS: CommentAnchors["anchors"] = [];
+const NO_ANCHORS: PagePin[] = [];
 const DISPLAY_OPTIONS = [
   { value: "hidden", shortLabel: "Hide", label: "Hide comment pins" },
   { value: "shown", shortLabel: "Pins", label: "Show comment pins" },
@@ -128,14 +130,14 @@ export function HtmlComments({
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const sequence = useRef(0);
   const placement = useRef<number | null>(null);
-  const watch = useRef<{ id: number; keys: string[] }>(null);
+  const watch = useRef<{ id: number; keys: string[]; passages: boolean }>(null);
   const focusReturn = useRef<HTMLElement | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const dockWrapRef = useRef<HTMLDivElement>(null);
   const drafts = useRef(new Map<string, string>());
   const revealed = useRef<Popover>(null);
-  const anchorsByKey = useRef(new Map<string, CommentAnchor>());
+  const anchorsByKey = useRef(new Map<string, CommentAnchor | PassageRange>());
   const popoverRef = useRef<HTMLElement>(null);
   // A new comment with text typed in it is not closed by a click elsewhere: Esc or × do that.
   const draftDirty = useRef(false);
@@ -156,7 +158,16 @@ export function HtmlComments({
   const refused =
     query.error instanceof ApiError && (query.error.status === 403 || query.error.status === 404);
   const canComment = !refused && query.data?.can_comment === true;
-  const pins = refused ? NO_ANCHORS : (query.data?.anchors ?? NO_ANCHORS);
+  const [snapshot, setSnapshot] = useState<{ text: string; revision: number } | null>(null);
+  const candidates = refused ? undefined : query.data;
+  const inspectPassages = Boolean(candidates?.earlier?.length);
+  const { pins, statuses } = useMemo(() => pagePins(candidates, snapshot), [candidates, snapshot]);
+  const { onPassagesChange } = controls;
+  useEffect(() => {
+    if (!inspectPassages) setSnapshot(null);
+    onPassagesChange(statuses);
+  }, [inspectPassages, onPassagesChange, statuses]);
+  useEffect(() => () => onPassagesChange(new Map()), [onPassagesChange]);
   const visiblePins = display === "hidden" ? NO_ANCHORS : pins;
   const shown = refused || (popover?.kind === "draft" && !canComment) ? null : popover;
 
@@ -202,6 +213,8 @@ export function HtmlComments({
       transport.subscribe((event) => {
         if (event.kind === "ready") {
           setReady(true);
+        } else if (event.kind === "passages") {
+          if (watch.current?.passages) setSnapshot(event);
         } else if (event.kind === "selection") {
           setSelection({ anchor: event.anchor, x: event.x, y: event.y });
         } else if (event.kind === "activate") {
@@ -238,10 +251,10 @@ export function HtmlComments({
           const current = watch.current;
           if (current?.id !== event.request) return;
           const points = new Map<string, Point | null>(current.keys.map((key) => [key, null]));
-          for (const { index, x, y, bounds, text, plain } of event.points) {
+          for (const { index, x, y, bounds, text, plain, location } of event.points) {
             const key = current.keys[index];
             if (key !== undefined) {
-              points.set(key, { x, y, bounds, ...(text ? { text } : {}), ...(plain ? { plain } : {}) });
+              points.set(key, { x, y, bounds, text, plain, location });
             }
           }
           setPositions(points);
@@ -323,11 +336,15 @@ export function HtmlComments({
   const focusedPin = sidebarFocus ? pins.find((p) => p.thread_id === sidebarFocus.threadId) : undefined;
   const locations = useMemo(() => {
     const entries = new Map(visiblePins.map(({ thread_id, anchor }) => [thread_id, anchor]));
-    if (shown) entries.set(shown.key, shown.anchor);
+    if (shown?.anchor.kind === "passage") {
+      // An open popover can outlive its match after a resolution or a page mutation.
+      const current = pins.find((p) => p.thread_id === shown.key);
+      if (current) entries.set(shown.key, current.anchor);
+    } else if (shown) entries.set(shown.key, shown.anchor);
     if (focusedPin) entries.set(focusedPin.thread_id, focusedPin.anchor);
     if (sidebarDraft) entries.set(SIDEBAR_DRAFT, sidebarDraft);
     return [...entries];
-  }, [visiblePins, shown, focusedPin, sidebarDraft]);
+  }, [visiblePins, pins, shown, focusedPin, sidebarDraft]);
   // The thread or new comment being looked at: in a popover, or selected in the sidebar.
   const activeKey = shown?.key ?? sidebarFocus?.threadId ?? (sidebarDraft ? SIDEBAR_DRAFT : null);
   const revealedFocus = useRef<typeof sidebarFocus>(null);
@@ -345,16 +362,17 @@ export function HtmlComments({
       revealedFocus.current = sidebarFocus;
     }
     const active = activeKey === null ? -1 : keys.indexOf(activeKey);
-    watch.current = { id, keys };
+    watch.current = { id, keys, passages: inspectPassages };
     anchorsByKey.current = new Map(locations);
     transport.send({
       kind: "watch",
       request: id,
+      passages: inspectPassages,
       anchors: locations.map(([, anchor]) => anchor),
       ...(reveal >= 0 ? { reveal } : {}),
       ...(active >= 0 ? { active } : {}),
     });
-  }, [activeKey, locations, ready, shown, sidebarFocus, transport]);
+  }, [activeKey, locations, ready, shown, sidebarFocus, transport, inspectPassages]);
 
   // The page keeps blank room after its last line only while the dock sits at the bottom.
   useEffect(() => {
@@ -388,7 +406,12 @@ export function HtmlComments({
 
   if (!ready) return null;
   const measured = shown ? positions.get(shown.key) : undefined;
-  const selectedPoint = measured === undefined ? shown?.point : (measured ?? undefined);
+  const selectedPoint =
+    shown?.anchor.kind === "passage" && statuses.get(shown.key) !== "matched"
+      ? undefined
+      : measured === undefined
+        ? shown?.point
+        : (measured ?? undefined);
   // In sidebar mode the active thread's element is outlined too, and a new comment's place shows.
   const activePoint = shown ? selectedPoint : activeKey ? (positions.get(activeKey) ?? undefined) : undefined;
   const draftPoint = sidebarDraft ? (positions.get(SIDEBAR_DRAFT) ?? undefined) : undefined;
@@ -442,7 +465,9 @@ export function HtmlComments({
         />
       ))}
 
-      {visiblePins.map(({ thread_id, anchor, author, agent }) => {
+      {visiblePins.map((pin) => {
+        const { thread_id, anchor, author, agent } = pin;
+        const origin = "version_number" in pin ? ` from v${pin.version_number}` : "";
         const point = positions.get(thread_id);
         if (!point) return null;
         const selected = activeKey === thread_id;
@@ -481,8 +506,8 @@ export function HtmlComments({
               data-expanded={hoveredKey === thread_id || point.plain || undefined}
               style={markerStyle(point, markerSlots.get(thread_id) ?? 0)}
               type="button"
-              title={by ? `Comment by ${by}` : "Comment"}
-              aria-label={by ? `Open comment by ${by}` : "Open comment thread"}
+              title={(by ? `Comment by ${by}` : "Comment") + origin}
+              aria-label={(by ? `Open comment by ${by}` : "Open comment thread") + origin}
               aria-expanded={selected}
               tabIndex={placing ? -1 : undefined}
               disabled={placing}
@@ -615,9 +640,11 @@ export function HtmlComments({
                 item={item}
                 version={version}
                 threadId={shown.key}
+                passage={statuses.get(shown.key)}
+                location={selectedPoint?.location}
                 canComment={canComment}
                 drafts={drafts.current}
-                hideQuote={selectedPoint?.text === true}
+                hideQuote={selectedPoint?.text === true && shown.anchor.kind !== "passage"}
               />
             )}
           </div>

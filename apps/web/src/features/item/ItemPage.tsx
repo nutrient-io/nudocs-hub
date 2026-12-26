@@ -29,6 +29,7 @@ import { Time } from "../../components/Time";
 import { InlineAlert, LockIcon } from "../../components/ui";
 import { commentsTabTitle } from "../../lib/comments";
 import { DATA_CLASS_LABEL, KIND_LABEL, ROLE_LABEL } from "../../lib/format";
+import type { PassageStatus } from "../../lib/passages";
 import { toastSuccess } from "../../lib/toasts";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { OriginalTemplate } from "../templates/ReviewedTemplates";
@@ -347,6 +348,7 @@ function ItemView({
   const [pageFocus, setPageFocus] = useState<CommentSidebar["focus"]>(null);
   const [pageDraft, setPageDraft] = useState<CommentAnchor | null>(null);
   const [missingPassages, setMissingPassages] = useState<ReadonlySet<string>>(() => new Set());
+  const [passageStatuses, setPassageStatuses] = useState<ReadonlyMap<string, PassageStatus>>(() => new Map());
   const focusThread = useCallback((threadId: string | null, reveal = false) => {
     setPageFocus(threadId ? { threadId, reveal } : null);
   }, []);
@@ -1382,6 +1384,7 @@ function ItemView({
                       onReadyChange: setCommentableVersion,
                       sidebar: commentSidebar,
                       onMissingChange: setMissingPassages,
+                      onPassagesChange: setPassageStatuses,
                     }
                   : undefined
               }
@@ -1438,6 +1441,7 @@ function ItemView({
                       ? {
                           focusedThreadId: pageFocus?.threadId ?? null,
                           missing: missingPassages,
+                          passages: passageStatuses,
                           draft: pageDraft,
                           onFocus: focusThread,
                           onDraftDone: () => setPageDraft(null),

@@ -20,7 +20,8 @@ export const itemKeys = {
   /** Never refetched by `invalidateItem`: every list is an audited `comment.list`. */
   comments: (id: string, threadId?: string) =>
     threadId ? (["comment-thread", id, threadId] as const) : (["comments", id] as const),
-  commentAnchors: (id: string, versionId: string) => ["comment-anchors", id, versionId] as const,
+  commentAnchors: (id: string, versionId?: string) =>
+    versionId ? (["comment-anchors", id, versionId] as const) : (["comment-anchors", id] as const),
   /** Threads started on this page and not yet on a loaded page of the list (never fetched). */
   commentsLocal: (id: string) => ["comments-local", id] as const,
   /** The deletions this page has seen in the list or a write's answer (never fetched). */

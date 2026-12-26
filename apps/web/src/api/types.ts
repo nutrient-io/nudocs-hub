@@ -247,6 +247,8 @@ export interface CommentList {
 
 export interface CommentAnchors {
   can_comment: boolean;
+  /** Candidates only. Historical anchors must never be passed to the current artifact. */
+  earlier?: (CommentAnchors["anchors"][number] & { version_number: number })[];
   anchors: {
     thread_id: string;
     anchor: CommentAnchor;

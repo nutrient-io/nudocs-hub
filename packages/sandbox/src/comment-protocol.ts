@@ -33,6 +33,14 @@ export interface HtmlCommentAnchor {
 
 export type CommentAnchor = TextCommentAnchor | HtmlCommentAnchor;
 
+/** A match in one snapshot of this page. Never send a previous version's text into this frame. */
+export interface PassageRange {
+  kind: "passage";
+  revision: number;
+  start: number;
+  end: number;
+}
+
 export interface CommentPoint {
   /** Index in the current watch request. */
   index: number;
@@ -47,10 +55,14 @@ export interface CommentPoint {
   text?: true;
   /** The browser cannot tint the passage (no CSS Custom Highlight API): only the marker shows it. */
   plain?: true;
+  /** Current element of the selected carry, for comparing its location after matching. */
+  location?: HtmlCommentAnchor;
 }
 
 export type CommentEvent =
   | { kind: "ready" }
+  /** Bounded plain text from the displayed page, used only for matching in the app. */
+  | { kind: "passages"; revision: number; text: string }
   | { kind: "picked"; request: number; anchor: HtmlCommentAnchor; x: number; y: number }
   | { kind: "cancelled"; request: number }
   | { kind: "positions"; request: number; points: CommentPoint[] }
@@ -74,7 +86,9 @@ export type CommentCommand =
   | {
       kind: "watch";
       request: number;
-      anchors: readonly CommentAnchor[];
+      anchors: readonly (CommentAnchor | PassageRange)[];
+      /** Report the page's flattened text when it changes, even when pins are hidden. */
+      passages?: boolean;
       /** Scroll this anchor into view. */
       reveal?: number;
       /** Highlight this anchor's passage as the one being looked at. */
@@ -150,6 +164,11 @@ export function decodeCommentEvent(json: string): CommentEvent | null {
   try {
     const event = JSON.parse(json) as CommentEvent;
     if (event.kind === "ready") return { kind: "ready" };
+    if (event.kind === "passages") {
+      return requestId(event.revision) && typeof event.text === "string"
+        ? { kind: "passages", revision: event.revision, text: event.text }
+        : null;
+    }
     if (event.kind === "selection_cleared") return { kind: "selection_cleared" };
     if (event.kind === "dismiss") return { kind: "dismiss" };
     if (event.kind === "selection") {
@@ -200,6 +219,7 @@ export function decodeCommentEvent(json: string): CommentEvent | null {
           pixel(p.x) &&
           pixel(p.y) &&
           validBounds(p.bounds) &&
+          (p.location === undefined || (p.text === true && decodeAnchor(p.location) && !p.location.text)) &&
           (p.text === undefined || p.text === true) &&
           (p.plain === undefined || p.plain === true),
       )

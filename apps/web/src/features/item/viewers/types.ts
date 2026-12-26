@@ -1,5 +1,6 @@
 import type { CommentAnchor } from "@artifact-hub/sandbox/client";
 import type { HubConfig, Item, Render, Version } from "../../../api/types";
+import type { PassageStatus } from "../../../lib/passages";
 
 export type HtmlRenderInfo =
   | { status: "loading" }
@@ -30,6 +31,7 @@ export interface HtmlCommentControls {
   sidebar?: CommentSidebar;
   /** The open threads whose passage the page could not find, after each search. */
   onMissingChange?(threadIds: ReadonlySet<string>): void;
+  onPassagesChange(statuses: ReadonlyMap<string, PassageStatus>): void;
   display: CommentDisplay;
   onDisplayChange(display: CommentDisplay): void;
   onReadyChange(versionId: string | null): void;
