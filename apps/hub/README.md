@@ -88,7 +88,7 @@ Invalid configuration stops the process with every problem listed (values are ne
 - At startup it logs one line naming the driver (`hub: blob store s3, bucket <name> at <endpoint host>`) and sends one `HeadBucket`. If that fails (wrong key, wrong bucket, unreachable endpoint; 20 s deadline) the process exits 1 before connecting to the database, so a wrong secret shows up at deploy time, not at the first upload.
 - `/healthz` stays a database check; it never calls object storage.
 - Path-style addressing is not configurable from the environment: the SDK addresses an IP endpoint path-style and a host name virtual-host style (`<bucket>.<host>`), which is what Tigris serves. For a local store use its IP (`http://127.0.0.1:54333` for the docker-compose one).
-- The tests for this app run one file (`test/s3.test.ts`) against the docker-compose object store: publish, read back byte-identical, delete, and the object is gone after the purge. `pnpm db:up` starts it; without it that file fails with "Is the object store running (pnpm db:up)?".
+- The repository root’s `pnpm test` starts an isolated object store for `test/s3.test.ts`. That test publishes a file, checks the returned bytes, deletes it and verifies the purge. For a focused run use `pnpm test:services -- pnpm --filter @artifact-hub/hub test test/s3.test.ts`.
 
 ## Authentication order
 

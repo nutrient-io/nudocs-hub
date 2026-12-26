@@ -8,17 +8,21 @@ From the repository root, use Node.js 22.24.0 and Docker.
 
 ```sh
 pnpm install
-pnpm db:up        # Postgres 16 (artifact-hub-postgres, 127.0.0.1:54329), PgBouncer in transaction mode in front of it
-                  # (artifact-hub-pgbouncer, 127.0.0.1:54330) and the S3 test store (artifact-hub-objectstore,
-                  # SeaweedFS, 127.0.0.1:54333, bucket artifact-hub-test); waits until all three are healthy
-pnpm test         # each test file creates, migrates and drops its own database
+pnpm test         # isolated Postgres, PgBouncer and object storage, one database per test file
 pnpm typecheck
 pnpm lint
+
+# Persistent development services only
+pnpm db:up        # Postgres 16 on 54329, PgBouncer on 54330 and SeaweedFS on 54333
 pnpm db:migrate   # applies drizzle/ migrations to $DATABASE_URL (see .env.example); exits 1 on failure
 pnpm db:down      # stops and removes the containers; the volumes artifact-hub-pgdata and artifact-hub-objectdata are kept
 ```
 
-The S3 driver's tests (the shared driver contract, `test/blobstore-s3.test.ts`, and the purge and concurrency tests, which run on S3 as well) use the compose object store, or `TEST_S3_ENDPOINT` / `TEST_S3_BUCKET`; without it they fail with "Is the object store running (pnpm db:up)?", they never skip. After changing the store's identities in `docker-compose.yml`, run `docker compose up -d --wait --force-recreate objectstore` (a changed inline config does not recreate the container by itself).
+For a focused run use `pnpm test:services -- pnpm --filter @artifact-hub/core test` at the repository root. The [isolated launcher](../../CONTRIBUTING.md#isolated-test-services) supplies the test endpoints. Unset inherited overrides first. The S3 driver, purge and concurrency tests require the object store and never skip.
+
+### Direct package commands outside the launcher
+
+The following environment fallbacks apply only to direct invocation. Such commands can reach existing services.
 
 Tests use `TEST_DATABASE_URL`, then `DATABASE_URL`, then the compose default, and migrate with the same `migrateDatabase` the CLI calls. The purge and concurrency tests, and `test/pgbouncer.test.ts`, also run each case through the compose PgBouncer (`pool_mode = transaction`, two server connections per database, `max_prepared_statements = 0`, as strict as postgres.js allows; override the address with `TEST_PGBOUNCER_URL`): the database is created on Postgres directly and the test's pool and migration go through the pooler. `test/pgbouncer.test.ts` first checks that the pooler really is in transaction mode (six connected clients, at most two server connections), so a pooler in session mode fails the tests instead of passing them. After changing `src/db/schema.ts`, run `pnpm --filter @artifact-hub/core db:generate` and commit the new SQL file. Immutability and cleanup triggers live at the end of `drizzle/0000_init.sql`.
 

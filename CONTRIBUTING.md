@@ -19,7 +19,9 @@ For a free, self-contained HTML example, start with [Submit a community template
 
 The workspace, browser tests and Docker build run without the Nutrient Web SDK, a Nutrient account or an API key.
 
-Start the local backing services and run the full verification suite.
+Run the verification suite from the repository root on macOS, Linux or WSL2
+with Python 3.10+ and Docker Compose 2.24.4+ on a local Linux engine.
+The two test commands create their own services. Leave your development stack alone.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -28,11 +30,43 @@ pnpm typecheck
 pnpm hygiene:check
 pnpm roadmap:check
 pnpm build:web   # OSS runtime without Nutrient Web SDK assets
-pnpm db:up                                  # Postgres 16, PgBouncer, and SeaweedFS from docker-compose.yml
 (cd packages/cli && go test ./...)
 pnpm test
 pnpm test:e2e
 ```
+
+### Isolated test services
+
+`pnpm test` and `pnpm test:e2e` use a unique Compose project per run. PostgreSQL
+and SeaweedFS use memory-backed storage. Docker assigns loopback ports for
+them and PgBouncer. The launcher checks the rendered model, creates stopped
+containers and verifies mounts and ownership before starting them. It removes
+only the verified project resources on exit.
+
+Use the same launcher for a focused run. Commands inside it should call the
+package directly, because the root test commands would start another fixture.
+
+```sh
+pnpm test:services -- pnpm --filter @artifact-hub/hub test test/guests.test.ts
+pnpm test:services --rehearsal -- pnpm --filter @artifact-hub/core test
+```
+
+`--rehearsal` gives a single command fresh project volumes that survive
+service restarts during that command. They are removed when it exits.
+If the Docker address pool is exhausted, set `HUB_TEST_SUBNET` to an unused
+private /24 to /28 for that run. Use different subnets and `E2E_PORT_BASE`
+values for concurrent runs. Use separate checkouts for parallel browser
+suites because the build and request log are per checkout.
+
+Unset database and test endpoint overrides before running. Never point a test
+at existing storage. Changing a Compose project name alone cannot isolate the
+explicit development volume names in `docker-compose.yml`. Keep `pnpm db:up`
+for development. Direct package commands outside the launcher retain their
+existing endpoint defaults.
+
+After an abrupt interruption, inspect the printed project and its mounts.
+If ownership is uncertain, leave the resources in place for investigation.
+Do not prune the daemon or remove development volumes.
 
 ### CLI publication check
 
@@ -49,7 +83,7 @@ Before tagging an application release, run the mobile link suite on WebKit and r
 
 ```sh
 pnpm --filter @artifact-hub/web exec playwright install webkit
-E2E_IPHONE=1 pnpm --filter @artifact-hub/web exec playwright test --project=iphone
+E2E_IPHONE=1 pnpm test:services -- pnpm --filter @artifact-hub/web exec playwright test --project=iphone
 ```
 
 Also open a test artifact in Safari on an iPhone. Check a trailing slash, recovery from a duplicated address, an interactive tap and a full minute without an unexpected reload. Use `?diagnostics=1` to distinguish a new navigation from a preview retry. WebKit emulation alone cannot confirm hardware stability.

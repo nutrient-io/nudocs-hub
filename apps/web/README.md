@@ -39,7 +39,7 @@ packages/cli/dist/hub publish report.html
 `@playwright/test` 1.65.1 (the version the sandbox suite pins). `e2e/globalSetup.ts`:
 
 1. builds the app;
-2. creates a throwaway database `ah_web_e2e_<random>` on the Postgres container (`TEST_DATABASE_URL` overrides the server);
+2. creates a throwaway database `ah_web_e2e_<random>` on the Postgres container selected by the [isolated test launcher](../../CONTRIBUTING.md#isolated-test-services), which supplies `TEST_DATABASE_URL`;
 3. starts the hub (`e2e/hubProcess.ts`) with node directly (`node --import tsx src/server.ts` in `apps/hub`, so the PID is the server) on port 4500 (see Ports below) with `AUTH_MODE=dev`, `APP_ORIGIN=http://hub.localhost:4500`, `CONTENT_ORIGIN_TEMPLATE=http://{label}.hubcontent.localhost:4500`, `MIGRATE_ON_START=1`, a temporary `BLOB_ROOT`, and no viewer keys;
 4. at the end stops exactly that PID, drops the database, removes the blob root, writes the hub's log to `test-results/hub.log`, and fails the run if any browser request in any test went outside the hub's two sites.
 
