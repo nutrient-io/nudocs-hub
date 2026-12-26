@@ -87,6 +87,7 @@ export const AUDIT_ACTIONS = [
   // Invited external guests. Details hold inviteId and counts, never raw guest tokens.
   "guest.invite",
   "guest.revoke",
+  "guest.resume",
   "guest.open",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

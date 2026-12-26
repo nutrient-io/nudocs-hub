@@ -1698,8 +1698,34 @@ export const versionApprovals = pgTable(
   ],
 );
 
+// Guest-only disqualification. The review stays approved for internal workflows.
+// An approval write can invalidate older decisions on the same version, even
+// when no invitation exists. The migration trigger owns these rows.
+export const guestStaleApprovals = pgTable(
+  "guest_stale_approvals",
+  {
+    orgId: uuid("org_id").notNull(),
+    versionId: uuid("version_id").notNull(),
+    reviewerUserId: uuid("reviewer_user_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.versionId, t.reviewerUserId] }),
+    foreignKey({
+      name: "guest_stale_approvals_version_fk",
+      columns: [t.orgId, t.versionId],
+      foreignColumns: [versions.orgId, versions.id],
+    }),
+    foreignKey({
+      name: "guest_stale_approvals_review_fk",
+      columns: [t.versionId, t.reviewerUserId],
+      foreignColumns: [versionApprovals.versionId, versionApprovals.reviewerUserId],
+    }).onDelete("cascade"),
+  ],
+);
+
 // Added in 0028. Scoped per-item external guest invitations.
-// Zero raw tokens are stored: `token_hash` holds SHA-256 hex of the opaque `ahg_...` bearer link.
+// Zero raw tokens are stored. Pinned HTML invitations preserve the approved version
+// and title shown when shared. Existing invitations continue to follow the latest.
 // Guests are strictly isolated to the single invited item (static-only HTML, no org directory,
 // no people picker, no library listing, no internal connectors). Deleted when the item is deleted.
 export const guestInvites = pgTable(
@@ -1710,6 +1736,9 @@ export const guestInvites = pgTable(
       .notNull()
       .references(() => orgs.id),
     itemId: uuid("item_id").notNull(),
+    pinnedVersionId: uuid("pinned_version_id"),
+    pausedAt: ts("paused_at"),
+    pinnedTitle: text("pinned_title"),
     email: text("email").notNull(),
     displayName: text("display_name").notNull().default(""),
     tokenHash: text("token_hash").notNull().unique(),
@@ -1732,6 +1761,12 @@ export const guestInvites = pgTable(
       columns: [t.orgId, t.createdByUserId],
       foreignColumns: [users.orgId, users.id],
     }),
+    foreignKey({
+      name: "guest_invites_version_same_item_fk",
+      columns: [t.itemId, t.pinnedVersionId],
+      foreignColumns: [versions.itemId, versions.id],
+    }),
+    check("guest_invites_pin_complete", sql`(${t.pinnedVersionId} IS NULL) = (${t.pinnedTitle} IS NULL)`),
     check("guest_invites_token_hash_format", sql`${t.tokenHash} ~ '^[0-9a-f]{64}$'`),
     check(
       "guest_invites_watermark_len",

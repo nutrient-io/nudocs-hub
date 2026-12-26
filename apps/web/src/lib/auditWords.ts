@@ -191,6 +191,8 @@ function attemptWords(e: AuditEvent, ctx: WordingContext): string {
       return "create an external guest link";
     case "guest.revoke":
       return "revoke an external guest link";
+    case "guest.resume":
+      return "resume an external guest link";
     case "guest.open":
       return "open an external guest link";
     case "item.collections":
@@ -620,6 +622,8 @@ export function describeEvent(e: AuditEvent, ctx: WordingContext): string {
       return `${who} created an external guest link`;
     case "guest.revoke":
       return `${who} revoked an external guest link`;
+    case "guest.resume":
+      return `${who} resumed an external guest link for ${versionWords(e, ctx)}`;
     case "guest.open":
       return `An external guest opened ${versionWords(e, ctx)}`;
     case "artifact.purge":

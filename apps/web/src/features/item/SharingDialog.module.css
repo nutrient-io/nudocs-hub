@@ -280,4 +280,13 @@
   .guestFieldsRow {
     grid-template-columns: 1fr;
   }
+
+  .guestRow {
+    flex-wrap: wrap;
+    gap: var(--bui-spacing-xs);
+  }
+
+  .guestRow .grantWho {
+    flex-basis: 100%;
+  }
 }

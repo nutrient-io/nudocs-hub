@@ -36,7 +36,7 @@ All tenant tables are scoped by `org_id` with composite foreign keys enforcing c
 | `orgs`, `users` | Organizations and users bound to immutable `(oidc_issuer, oidc_sub)` identities. |
 | `agents`, `agent_tokens`, `oauth_*`, `device_codes` | Delegated and service agents, SHA-256 hashed scoped bearer tokens (`aht.*`), OAuth 2.1 + PKCE grants, and device-code login flows. |
 | `items`, `versions`, `blobs`, `renditions` | Logical artifacts (`html`, `pdf`, `docx`, `xlsx`), immutable version history, SHA-256 content-addressed blobs, and rebuildable derived views (Markdown, PDF snapshot, PNG cover). |
-| `grants`, `collections`, `collection_items`, `guest_invites` | Per-item/org RBAC (`viewer`, `commenter`, `editor`, `owner`), flat library collections, and SHA-256 hashed time-limited external guest links. |
+| `grants`, `collections`, `collection_items`, `guest_invites`, `guest_stale_approvals` | Per-item/org RBAC (`viewer`, `commenter`, `editor`, `owner`), flat library collections, hashed external guest links and approval eligibility for pinned versions. |
 | `comment_threads`, `comments`, `version_approvals` | Version-pinned comment threads with DOM/text anchors, monotonic per-item comment numbering, and human-only version sign-offs. |
 | `capability_grants`, `artifact_state`, `artifact_files` | Per-item owner-approved HTML capability grants, shared key-value state, and artifact file attachments. |
 | `viewer_documents`, `pdf_working_copies` | Document cache and PDF working copies for the separate Viewer integration, unavailable in the 0.1.4 OSS image. |
@@ -113,10 +113,18 @@ One unified core powers the **Streamable HTTP MCP endpoint**, the **Go CLI (`nud
 
 Item owners (never agents) can mint time-limited external guest links (1–90 days) with optional visual watermarks and download blocking:
 
-- Raw tokens (`ahg_*`, 256 bits of entropy) are never persisted; PostgreSQL stores only their SHA-256 digest.
+- PostgreSQL stores only the SHA-256 digest of each opaque guest token (`ahg_*` or `ahgp_*`, 256 bits of entropy).
 - Unknown, expired, revoked, or deleted links return a uniform HTTP `404`.
 - HTML artifacts render strictly in **static zero-JS mode**; PDFs render inline; eligible DOCX/XLSX items render server-generated inline PDF previews when DWS conversions are enabled.
 - Guest responses expose zero organization directory data, zero internal comments, and zero version history.
+
+Existing guest links follow the current version. For HTML only, an owner can choose **Pin approved vN**. Creation uses `POST /api/items/:id/guests/pinned` with the invitation fields and exact current `version_id`. Under the item lock, another person must have approved this version and no review can be pending or requesting changes. The version and title stay fixed through new drafts, renames and restores.
+
+A new pending request alone does not interrupt access. Each change request or withdrawal pauses all active pins on that version and disqualifies earlier approvals for guest pinning, even if no link exists yet. The approval audit records the decision. Guests see the ordinary unavailable response. A fresh independent approval after the latest objection and no outstanding change requests are required for both new pins and resumption. Reopening or cancelling a request cannot make an older approval count. Only the owner in person can resume a specific link. A pending review can coexist with a resume but blocks creation. Expiration and revocation remain final.
+
+The owner list reports `pinnable_version_id` and per-link `can_resume` without reviewer details. The server checks eligibility again under the item lock. The same lock orders review writes, including those from an older server. A trigger maintains `guest_stale_approvals` in the decision transaction, independent of transaction timestamps. An assigned reviewer whose earlier approval no longer counts can explicitly approve again in the review panel. That action clears only their marker on that version. Resumption is audited separately. The markers themselves leave internal approval records and revision counts unchanged.
+
+The additive migration leaves existing rows unpinned and enforces a same-item foreign key for new pins. Previously contested versions need a new sign-off for pinning if a change request is still present or recorded in the approval audit. Older timestamps cannot prove decision order under contention. Uncontested approvals remain eligible. A separate creation route and `ahgp_` token prefix prevent an older server from accidentally issuing or interpreting a pin as a latest-version link. Pinned links will be unavailable on an older server until it is upgraded. Retain the migrated schema if rolling back the application.
 
 ---
 

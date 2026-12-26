@@ -265,7 +265,12 @@ export function useApprovalsController(
       const targetKey = approval.version_id || versionKey;
       const current = draftsByVersionRef.current[targetKey] ?? EMPTY_APPROVALS_DRAFT;
       if (current.busyId) return;
-      const submittedNote = current.noteById[approval.id] ?? "";
+      // A fresh sign-off on an already approved row has no note editor.
+      // Keep its existing review note when confirming for guest links.
+      const submittedNote =
+        approval.status === "approved" && approval.can_reapprove_for_guests
+          ? (approval.note ?? "")
+          : (current.noteById[approval.id] ?? "");
       const trimmedNote = submittedNote.trim();
       const sessionGen = getSessionGeneration();
       const mutationSeq = allocateApprovalMutationSeq(itemId, approval.version_id);
@@ -728,6 +733,25 @@ export function ApprovalsPanel({
                   </span>
                 )}
                 {a.note ? <p className={styles.note}>{a.note}</p> : null}
+
+                {isAssignedToMe &&
+                a.status === "approved" &&
+                a.can_reapprove_for_guests &&
+                config.features?.guest_links !== false ? (
+                  <div className={styles.actions}>
+                    <ActionButton
+                      label={
+                        drafts.busyId === a.id
+                          ? "Saving…"
+                          : `Approve v${a.version_number} again for guest links`
+                      }
+                      variant="secondary"
+                      size="sm"
+                      isDisabled={drafts.busyId !== null || rowsOutdated || query.isFetching || query.isError}
+                      onPress={() => void decide(a, "approved")}
+                    />
+                  </div>
+                ) : null}
 
                 {isAssignedToMe && (a.status === "pending" || a.status === "changes_requested") ? (
                   <div className={styles.decideBox} data-testid="approval-decision-form">

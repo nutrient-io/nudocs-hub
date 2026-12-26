@@ -267,6 +267,19 @@ When an organization switches from `AUTH_MODE=cloudflare-access` or `dev` to `AU
 
 ## Upgrading from an earlier 0.1 release
 
+### When the target release includes approved-version guest links
+
+Migration `0002_pin_approved_guest_versions` follows `0001_template_submissions`. **0.1.5 contains neither migration.** Check the migration inventory against your current database before changing traffic.
+
+1. Drain writers and back up PostgreSQL, configuration and blob storage together. Verify you can restore the backup on a disposable system. Keep the previous image digest.
+2. Run migrations once before routing requests to the new application. The supplied single-server Compose setup enables `MIGRATE_ON_START=1` by default. If disabled, use one migration runner with the new release and database configuration. Wait for completion before starting other replicas. If a lock times out, inspect database activity before retrying. Never mark a migration as applied manually.
+3. Check that the pin migration added the pin and pause fields on `guest_invites`, a same-item constraint, `guest_stale_approvals` and a trigger that pauses affected links. It preserves internal decisions. If the current reviews or approval audit show a past change request, the version needs a fresh independent sign-off for guest pinning, even if someone previously approved it again.
+4. Before admitting traffic, open an existing latest-version link for a synthetic HTML report. Have a second person with Library access approve the current version. With no pending reviews or change requests, create and open a pinned link. Revise the report. Only the latest link should advance.
+5. Assign another reviewer to the pinned version and have them request changes. Verify that the link becomes unavailable. Reopening or cancelling the request must not make an earlier approval eligible for a replacement pin or resumption. After a fresh independent approval and resolution of all change requests, verify that the link stays paused until the owner explicitly resumes it. A pending review blocks a new pin but can coexist with resumption. Revoke test invites and keep URLs and tokens out of logs.
+6. For an application-only rollback, **retain the migrated schema** and switch back to the recorded image. Verify that pinned links stay unavailable and existing latest links still work. After re-upgrading, verify that previously paused links remain paused. A database restore is a separate operation and must use the matching blob and configuration backup.
+
+### Upgrading to 0.1.5
+
 1. Back up the database, blobs and configuration together as described above. Record the running image digest. Keep your existing Compose file, volumes and secrets.
 2. Set `NUDOCS_HUB_IMAGE=ghcr.io/nutrient-io/nudocs-hub-oss:0.1.5` in your existing `.env.selfhost`. Clear stale overrides in your shell and `.env`. This overrides the image selected by the older Compose file.
 3. Drain active requests before restarting so readers can finish loading previews. Confirm the image before recreating the Hub. Run each command from the original deployment directory.
