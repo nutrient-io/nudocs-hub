@@ -155,6 +155,10 @@ Hub-owned threads on every item kind use the same operations over HTTP and MCP.
 
 The web viewer requests the geometry helper with `X-Hub-Comment-Anchors: 1` on the HTML render. To place a pin, it sends `anchor` with an explicit HTML `version_id` to `POST /api/items/:id/comments`. The anchor holds an element path and fractional coordinates. `GET /api/items/:id/versions/:versionId/comment-anchors` returns the open pins and `can_comment` to viewers. Reading a thread uses the audited comments list.
 
+The `anchors` array belongs to the requested version. An optional `earlier` array contains open quoted anchors from older versions, each with its original `version_number`. These are candidates for the HTML viewer. A quote and its saved context must match exactly once in the displayed text after whitespace normalization for the viewer to show a marker. The thread links to its original version. Ambiguous, changed and missing passages stay in the sidebar as **Outdated** with their original links. A point without a quote stays on its own version.
+
+Replies, resolutions and reopens still act on the original thread. No thread or approval is copied, and the comments API's `outdated` field continues to compare the original version with the latest one.
+
 Viewers can list and wait. Commenters can start threads, reply, resolve, reopen, and edit their own comments. A commenter can also delete a comment they authored or a thread they started. The item owner can delete any comment or thread in person. Authorship covers a person's own comments and those made by their delegated agents. A service agent can manage its own comments and threads. Agent tokens need `comment` or `publish` to write. Access denials return 404 for callers without access and 403 for callers with insufficient permissions.
 
 - `PUT /api/items/:id/comments/:threadId/comments/:commentId` accepts `{body}` and returns `{thread}`. Edits keep the comment number and thread state.

@@ -84,6 +84,69 @@ async function waitAuditCount(itemId: string): Promise<number> {
 }
 
 describe("comment routes", () => {
+  it("offers only earlier, still open passages as candidates without moving threads or approvals", async () => {
+    const hub = makeHub(t.db);
+    const { itemId, owner, commenter, viewer, versionId } = await sharedItem(hub);
+    const post = (url: string, body: object, who = owner) => call(hub, url, json("POST", body, session(who)));
+    const get = (url: string, who = viewer) => call(hub, url, { headers: session(who) });
+    const base = `/api/items/${itemId}`;
+    const pins = (id: string) => `${base}/versions/${id}/comment-anchors`;
+    const approvals = `${base}/approvals`;
+    const decision = await post(approvals, { email: commenter, version_id: versionId });
+    expect(
+      (await post(`${approvals}/${decision.body.approval.id}/decide`, { decision: "approved" }, commenter))
+        .status,
+    ).toBe(200);
+    const point = { kind: "html", path: [0], tag: "h1", x: 0, y: 0 };
+    const anchor = { ...point, text: { exact: "v1" } };
+    const add = (fields: object) =>
+      post(comments(itemId), { body: "Review note", version_id: versionId, ...fields }, commenter);
+    const first = (await add({ anchor })).body.thread;
+    expect((await add({ anchor: point })).status).toBe(201);
+    expect((await add({})).status).toBe(201);
+    const resolved = (await add({ quote: "v1" })).body;
+    expect(
+      (
+        await call(
+          hub,
+          `${comments(itemId)}/${resolved.thread.id}/resolved`,
+          json("PUT", { resolved: true, last_seen_comment: resolved.comment.number }, session(commenter)),
+        )
+      ).status,
+    ).toBe(200);
+    const publish = async (html: string) =>
+      (await post(`${base}/versions`, { kind: "html", html })).body.version.id;
+    const v2 = await publish("<p>v1</p><p>v2</p>");
+    const second = (await post(comments(itemId), { body: "Another note", quote: "v2" })).body.thread;
+    const v3 = await publish("<p>v3</p>");
+    expect((await post(comments(itemId), { body: "Later", quote: "v3" })).status).toBe(201);
+    expect((await get(pins(v2), email("outsider"))).status).toBe(404);
+    const response = (await get(pins(v2))).body;
+    expect(response.can_comment).toBe(false);
+    expect(response.anchors.map((a: { thread_id: string }) => a.thread_id)).toEqual([second.id]);
+    expect(response.earlier).toEqual([
+      {
+        thread_id: first.id,
+        anchor,
+        version_number: 1,
+        agent: null,
+        author: { email: commenter, name: commenter.split("@")[0] },
+      },
+    ]);
+    expect((await get(pins(v3))).body.earlier.map((a: { thread_id: string }) => a.thread_id)).toEqual([
+      first.id,
+      second.id,
+    ]);
+    expect((await get(pins(versionId))).body.earlier).toBeUndefined();
+    expect((await get(`${comments(itemId)}?thread_id=${first.id}`)).body.threads).toMatchObject([
+      { id: first.id, version_id: versionId, anchor },
+    ]);
+    expect((await get(`${approvals}?version_id=${v2}`, owner)).body).toMatchObject({
+      approvals: [],
+      summary: { approved: 0, prior_approved: 1 },
+    });
+  });
+
   it("persists HTML anchors for the explicit version and keeps the pin index readable by viewers", async () => {
     const hub = makeHub(t.db);
     const { owner, commenter, viewer, itemId, versionId } = await sharedItem(hub);

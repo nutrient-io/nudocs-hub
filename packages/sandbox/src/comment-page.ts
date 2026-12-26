@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { COMMENT_CHANNEL, LINK_ACTIVATION_PREFIX } from "./comment-protocol.js";
+import { COMMENT_CHANNEL, LINK_ACTIVATION_PREFIX, MAX_COMMENT_EVENT_CHARS } from "./comment-protocol.js";
 
 /** Blank space added after an artifact's last line: the dock's 56px offset + 58px height + 16px. */
 export const DOCK_END_SPACE_PX = 130;
@@ -120,14 +120,34 @@ export const COMMENT_PAGE_SCRIPT = String.raw`(() => {
   const CONTEXT = 32;
   const SKIPPED = /^(script|style|noscript|template|textarea|select)$/i;
   const squash = (text) => text.replace(/\s+/g, " ");
-  function flatten(root) {
+  function flatten(root, passages = false) {
     const nodes = [];
     const nodeOf = [];
     const offsetOf = [];
     let text = "";
     let space = false;
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    let block = null;
+    let boundary = false;
+    // A hidden subtree cannot anchor a carried thread. Keep offscreen passages
+    // eligible for scrolling, and never join text across a break or omitted run.
+    function hidden(el) {
+      const style = getComputedStyle(el);
+      return el.hasAttribute("hidden") || style.display === "none" ||
+        style.visibility === "hidden" || style.visibility === "collapse" ||
+        style.contentVisibility === "hidden" || style.opacity === "0";
+    }
+    if (passages && hidden(root)) return null;
+    const mask = passages ? NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT : NodeFilter.SHOW_TEXT;
+    const walker = document.createTreeWalker(root, mask, {
       acceptNode(node) {
+        if (node.nodeType === Node.ELEMENT_NODE) {
+          if (node.localName === "br" || SKIPPED.test(node.localName) || hidden(node)) {
+            boundary = true;
+            return NodeFilter.FILTER_REJECT;
+          }
+          return NodeFilter.FILTER_SKIP;
+        }
+        if (passages) return NodeFilter.FILTER_ACCEPT;
         for (let el = node.parentElement; el && el !== root.parentElement; el = el.parentElement) {
           if (SKIPPED.test(el.localName)) return NodeFilter.FILTER_REJECT;
         }
@@ -137,7 +157,21 @@ export const COMMENT_PAGE_SCRIPT = String.raw`(() => {
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const value = node.data;
       const n = nodes.push(node) - 1;
+      if (passages) {
+        // Keep adjacent paragraphs apart even in minified HTML. A join across two blocks
+        // must not recreate a phrase that was deleted. Newlines in actual text squash to spaces.
+        const next = node.parentElement?.closest("address,article,aside,blockquote,dd,div,dt,figcaption,footer,h1,h2,h3,h4,h5,h6,header,li,main,nav,p,pre,section,td,th") || root;
+        if (block && (boundary || block !== next)) {
+          text += "\n";
+          nodeOf.push(n);
+          offsetOf.push(0);
+          space = false;
+        }
+        boundary = false;
+        block = next;
+      }
       for (let i = 0; i < value.length; i++) {
+        if (passages && text.length >= ${MAX_COMMENT_EVENT_CHARS}) return null;
         const blank = /\s/.test(value[i]);
         if (blank && space) continue;
         text += blank ? " " : value[i];
@@ -205,7 +239,10 @@ export const COMMENT_PAGE_SCRIPT = String.raw`(() => {
       }
     }
     if (best < 0) return null;
-    const last = best + exact.length - 1;
+    return rangeAt(flat, best, best + exact.length);
+  }
+  function rangeAt(flat, best, end) {
+    const last = end - 1;
     const range = document.createRange();
     range.setStart(flat.nodes[flat.nodeOf[best]], flat.offsetOf[best]);
     range.setEnd(flat.nodes[flat.nodeOf[last]], flat.offsetOf[last] + 1);
@@ -381,17 +418,49 @@ export const COMMENT_PAGE_SCRIPT = String.raw`(() => {
   let previous = "";
   const resize = new ResizeObserver(schedule);
   // The page may rewrite itself: look for the passages again shortly after it stops changing.
-  const mutation = new MutationObserver(() => {
-    clearTimeout(resolveTimer);
-    resolveTimer = setTimeout(resolve, 150);
+  const mutation = new MutationObserver(scheduleResolve);
+  function scheduleResolve() {
+    // A stream of changes must not postpone checking carried passages indefinitely.
+    if (!watch?.passages || !resolveTimer) {
+      clearTimeout(resolveTimer);
+      resolveTimer = setTimeout(resolve, 150);
+    }
     schedule();
-  });
+  }
   function schedule() {
     if (watch?.anchors.length && !frame) frame = requestAnimationFrame(measure);
   }
   let missing = "";
+  let passageText = null;
+  let revision = 0;
+  function inspectPassages() {
+    if (!watch?.passages) {
+      passageText = null;
+      return null;
+    }
+    const flat = document.body && flatten(document.body, true);
+    let text = flat?.text || "";
+    if (text === passageText) return flat;
+    // Refuse oversize documents entirely. A truncated prefix could hide a duplicate.
+    let message = encode({ kind: "passages", revision: revision + 1, text });
+    if (message.length > ${MAX_COMMENT_EVENT_CHARS}) {
+      text = "";
+      if (text === passageText) return null;
+      message = encode({ kind: "passages", revision: revision + 1, text });
+    }
+    revision++;
+    passageText = text;
+    post(message);
+    return text ? flat : null;
+  }
   function resolve() {
-    ranges = watch ? watch.anchors.map(rangeFor) : [];
+    resolveTimer = 0;
+    const flat = inspectPassages();
+    ranges = watch ? watch.anchors.map((anchor) => {
+      if (anchor.kind !== "passage") return rangeFor(anchor);
+      if (!flat || anchor.revision !== revision || anchor.end > flat.text.length || anchor.start >= anchor.end) return null;
+      return rangeAt(flat, anchor.start, anchor.end);
+    }) : [];
     hovered = null;
     paint(ranges, watch?.active);
     if (watch) {
@@ -431,7 +500,10 @@ export const COMMENT_PAGE_SCRIPT = String.raw`(() => {
         elements.add(block);
         const point = textPoint(range);
         if (point) {
-          points.push({ index, x: round(point.x), y: round(point.y), text: true, ...(highlights ? {} : { plain: true }) });
+          const node = range.commonAncestorContainer;
+          const location = anchor.kind === "passage" && watch.active === index
+            ? anchorAt(node instanceof Element ? node : node.parentElement, point.x, point.y) : undefined;
+          points.push({ index, x: round(point.x), y: round(point.y), text: true, location, ...(highlights ? {} : { plain: true }) });
         }
         return;
       }
@@ -486,9 +558,14 @@ export const COMMENT_PAGE_SCRIPT = String.raw`(() => {
       resolve();
       const anchor = watch.anchors[watch.reveal];
       if (anchor) reveal(anchor, ranges[watch.reveal]);
-      if (watch.anchors.length) {
+      if (watch.anchors.length || watch.passages) {
         mutation.observe(document.documentElement, { attributes: true, childList: true, subtree: true, characterData: true });
-        schedule();
+        // A covered frame can have animation callbacks suspended while the app already
+        // shows a match. Return the first geometry with the watch. Scroll still uses rAF.
+        if (watch.anchors.some((a) => a.kind === "passage")) {
+          cancelAnimationFrame(frame);
+          measure();
+        }
       } else {
         resize.disconnect();
         mutation.disconnect();
@@ -585,7 +662,9 @@ export const COMMENT_PAGE_SCRIPT = String.raw`(() => {
   }, true);
   addEventListener("resize", () => {
     clearSelectionNotice();
-    schedule();
+    // Media queries can hide a passage or reveal a duplicate without a DOM mutation.
+    if (watch?.passages) scheduleResolve();
+    else schedule();
   });
   addEventListener("load", schedule, true);
   addEventListener("transitionend", schedule, true);

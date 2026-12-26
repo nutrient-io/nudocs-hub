@@ -9,7 +9,7 @@
 // Numbers are allocated under the item row lock so feedback cursors advance in commit order.
 // Deleting rows preserves the highest number in the item's comment_number_floor.
 
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
   type Actor,
@@ -1390,27 +1390,39 @@ export async function listCommentAnchors(
       });
       if (item.kind !== "html") throw new InvalidError("only HTML versions have comment anchors");
       const [version] = await tx
-        .select({ id: versions.id })
+        .select({ number: versions.number })
         .from(versions)
         .where(and(eq(versions.itemId, item.id), eq(versions.id, versionId)));
       if (!version) throw new NotFoundError("version");
       const rows = await tx
         .select({
           threadId: commentThreads.id,
+          versionNumber: versions.number,
           anchor: commentThreads.anchor,
           htmlAnchor: commentThreads.htmlAnchor,
           quote: commentThreads.quote,
         })
         .from(commentThreads)
+        .innerJoin(
+          versions,
+          and(eq(versions.itemId, commentThreads.itemId), eq(versions.id, commentThreads.versionId)),
+        )
         .where(
           and(
             eq(commentThreads.itemId, item.id),
-            eq(commentThreads.versionId, versionId),
             isNull(commentThreads.resolvedAt),
             or(
-              isNotNull(commentThreads.anchor),
-              isNotNull(commentThreads.htmlAnchor),
-              isNotNull(commentThreads.quote),
+              and(
+                eq(commentThreads.versionId, versionId),
+                or(
+                  isNotNull(commentThreads.anchor),
+                  isNotNull(commentThreads.htmlAnchor),
+                  isNotNull(commentThreads.quote),
+                ),
+              ),
+              // Only quoted passages can follow a version forward. The quote column mirrors
+              // anchor.text.exact, including when deletion strips the text from a point.
+              and(lt(versions.number, version.number), isNotNull(commentThreads.quote)),
             ),
           ),
         )
@@ -1444,6 +1456,7 @@ export async function listCommentAnchors(
           return [
             {
               threadId: row.threadId,
+              earlierVersion: row.versionNumber < version.number ? row.versionNumber : null,
               anchor,
               author: s?.email ? { email: s.email, name: s.name ?? "" } : null,
               agent: s?.agentId ? { id: s.agentId, name: s.agentName ?? "" } : null,

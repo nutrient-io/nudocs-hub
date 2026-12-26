@@ -12,6 +12,8 @@ and NuDocs Hub follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ### Added
 
+- Open HTML comments follow uniquely matched, unchanged passages across revisions and link back to the original thread. A new minus sign or accounting parentheses on a currency amount leave the earlier comment outdated.
+
 - Import individually selected, verified files from a licensed template bundle in an opt-in development sandbox.
 
 - Search reviewed free templates in the library, CLI and MCP. Create independent private copies and share a verified public original on Hubs with an operator-managed catalog.

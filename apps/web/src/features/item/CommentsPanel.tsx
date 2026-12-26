@@ -1,4 +1,4 @@
-import type { CommentAnchor } from "@artifact-hub/sandbox/client";
+import type { CommentAnchor, HtmlCommentAnchor } from "@artifact-hub/sandbox/client";
 import { type InfiniteData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
@@ -39,6 +39,7 @@ import {
   withDeletions,
 } from "../../lib/comments";
 import { ROLE_LABEL } from "../../lib/format";
+import { type PassageStatus, passagePlacement } from "../../lib/passages";
 import { toastSuccess } from "../../lib/toasts";
 import styles from "./CommentsPanel.module.css";
 import { invalidateItem, itemKeys } from "./queries";
@@ -261,7 +262,10 @@ function useCommentActivity(itemId: string, query: CommentsQuery) {
  */
 function useApplyThread(itemId: string) {
   const queryClient = useQueryClient();
-  return (thread: Thread, { started = false }: { started?: boolean } = {}) => {
+  return (
+    thread: Thread,
+    { started = false, removedAnchor = false }: { started?: boolean; removedAnchor?: boolean } = {},
+  ) => {
     // The list stands refused (404 or 403): the item is gone or no longer the caller's to read,
     // and the poll has stopped on it. A write's answer from before that changes nothing: written
     // into the list it would put the query back to success, hide the refusal and show the reply.
@@ -270,7 +274,7 @@ function useApplyThread(itemId: string) {
     const seen = queryClient.getQueryData<SeenDeletions>(itemKeys.commentsDeleted(itemId));
     if (thread.revision !== undefined && thread.revision < (seen?.revision ?? 0)) {
       void queryClient.invalidateQueries({ queryKey: itemKeys.comments(itemId) });
-      if (startedOnPage(thread)) {
+      if (thread.anchor) {
         void queryClient.invalidateQueries({ queryKey: itemKeys.comments(itemId, thread.id) });
       }
       return;
@@ -285,12 +289,12 @@ function useApplyThread(itemId: string) {
         ? undefined
         : queryClient.getQueryData<CommentPages>(scopedKey);
     const scopedBefore = scoped ? flattenThreads(scoped.pages).find((t) => t.id === thread.id) : undefined;
-    if (startedOnPage(thread) && scoped) {
+    if (scoped) {
       queryClient.setQueryData(scopedKey, updateCommentPages(scoped, thread, scopedBefore).data);
     }
-    // Any anchored thread may be highlighted on the page, a drawer quote included.
-    if (thread.anchor) {
-      void queryClient.invalidateQueries({ queryKey: itemKeys.commentAnchors(itemId, thread.version_id) });
+    // Deleting the starter can strip the anchor. A resolution affects every newer version.
+    if (thread.anchor || removedAnchor) {
+      void queryClient.invalidateQueries({ queryKey: itemKeys.commentAnchors(itemId) });
     }
     const localKey = itemKeys.commentsLocal(itemId);
     const local = queryClient.getQueryData<Thread[]>(localKey) ?? [];
@@ -379,15 +383,13 @@ function useRemoveThread(itemId: string) {
     noteSeenDeletions(queryClient, itemId, [], revision);
     const cached = queryClient.getQueryData<CommentPages>(key);
     const before = cached && flattenThreads(cached.pages).find((t) => t.id === thread.id);
-    if (startedOnPage(thread)) {
+    if (thread.anchor) {
       queryClient.setQueryData<CommentPages>(
         itemKeys.comments(itemId, thread.id),
         (old) =>
           old && { ...old, pages: old.pages.map((page) => ({ ...page, threads: [], activity: undefined })) },
       );
-    }
-    if (thread.anchor) {
-      void queryClient.invalidateQueries({ queryKey: itemKeys.commentAnchors(itemId, thread.version_id) });
+      void queryClient.invalidateQueries({ queryKey: itemKeys.commentAnchors(itemId) });
     }
     queryClient.setQueryData<CommentPages>(
       key,
@@ -404,7 +406,7 @@ function useRemoveThread(itemId: string) {
     queryClient.setQueryData<Thread[]>(itemKeys.commentsLocal(itemId), (old) =>
       old?.filter((t) => t.id !== thread.id),
     );
-    const removed = before ?? (startedOnPage(thread) ? thread : undefined);
+    const removed = before ?? (thread.anchor ? thread : undefined);
     if (removed) {
       queryClient.setQueryData<{ item: Item }>(itemKeys.item(itemId), (old) =>
         old?.item.comments
@@ -432,6 +434,7 @@ export interface PageLink {
   focusedThreadId: string | null;
   /** Open threads whose passage the page could not find. */
   missing: ReadonlySet<string>;
+  passages: ReadonlyMap<string, PassageStatus>;
   /** A new comment started on the page (selected text or a dropped pin), written here. */
   draft: CommentAnchor | null;
   onFocus(threadId: string | null, reveal?: boolean): void;
@@ -657,6 +660,8 @@ export function PageCommentThread({
   item,
   version,
   threadId,
+  passage,
+  location,
   canComment,
   drafts,
   hideQuote,
@@ -664,6 +669,8 @@ export function PageCommentThread({
   item: Item;
   version: Version;
   threadId: string;
+  passage?: PassageStatus;
+  location?: HtmlCommentAnchor;
   canComment: boolean;
   drafts: Map<string, string>;
   /** The passage is highlighted beside the popover, so the quote would only repeat it. */
@@ -696,6 +703,8 @@ export function PageCommentThread({
     loadMore: query.fetchNextPage,
     drafts,
     compact: true,
+    passage,
+    location,
     hideQuote,
   };
   return (
@@ -733,6 +742,8 @@ interface ThreadContext {
   /** The page beside the panel, when it shows this item's comments (HTML). */
   page?: PageLink;
   compact?: boolean;
+  passage?: PassageStatus;
+  location?: HtmlCommentAnchor;
   /** The quoted passage is highlighted right beside the thread: do not repeat it. */
   hideQuote?: boolean;
   loadMore: () => Promise<unknown>;
@@ -1090,6 +1101,9 @@ function ThreadCard({ thread, ctx }: { thread: Thread; ctx: ThreadContext }) {
     }
   }, [editingId]);
   const relation = versionRelation(thread.version_number, shownNumber);
+  const passage = ctx.passage ?? page?.passages.get(thread.id);
+  const carried = relation === "older" && !thread.resolved && thread.quote !== null && passage === "matched";
+  const onPage = relation === "same" || carried;
   const versionExists = versions.some((v) => v.id === thread.version_id);
   const versionHref = itemPath(
     item.id,
@@ -1105,11 +1119,9 @@ function ThreadCard({ thread, ctx }: { thread: Thread; ctx: ThreadContext }) {
       queryClient.cancelQueries({ queryKey: key, exact: true });
     await Promise.all([
       cancel(commentsKey),
-      ...(startedOnPage(thread)
-        ? [cancel(itemKeys.comments(item.id, ctx.compact ? undefined : thread.id))]
-        : []),
+      ...(thread.anchor ? [cancel(itemKeys.comments(item.id, ctx.compact ? undefined : thread.id))] : []),
     ]);
-    if (answer) apply(answer);
+    if (answer) apply(answer, { removedAnchor: Boolean(thread.anchor && !answer.anchor) });
     else removeThread(thread, revision);
     if (fetching) void (fetchingMore ? loadMore() : reload());
   };
@@ -1196,7 +1208,7 @@ function ThreadCard({ thread, ctx }: { thread: Thread; ctx: ThreadContext }) {
       aria-label={`Thread on version ${thread.version_number}`}
       // Clicking a card (not one of its controls) selects it and shows its place on the page.
       onClick={(event) => {
-        if (!page || !thread.anchor || thread.resolved || relation !== "same" || missing) return;
+        if (!page || !thread.anchor || thread.resolved || !onPage || missing) return;
         if ((event.target as Element).closest("button, a, input, textarea, [role='button']")) return;
         page.onFocus(thread.id, true);
       }}
@@ -1205,9 +1217,14 @@ function ThreadCard({ thread, ctx }: { thread: Thread; ctx: ThreadContext }) {
         <div className={styles.threadHeadTop}>
           <div className={styles.threadContext}>
             <span className={styles.versionBadge} data-testid="thread-version">
-              On version {thread.version_number}
+              {carried ? `From v${thread.version_number}` : `On version ${thread.version_number}`}
             </span>
-            {relation === "older" ? (
+            {carried && passagePlacement(thread.anchor, ctx.location) === "moved" ? (
+              <Tag size="sm" variant="neutral">
+                Moved
+              </Tag>
+            ) : null}
+            {relation === "older" && !carried ? (
               <Tag size="sm" variant="neutral">
                 Outdated
               </Tag>
@@ -1217,13 +1234,13 @@ function ThreadCard({ thread, ctx }: { thread: Thread; ctx: ThreadContext }) {
                 Newer version
               </Tag>
             ) : null}
-            {relation !== "same" && versionExists ? (
+            {relation !== "same" && (versionExists || ctx.compact) ? (
               <a href={versionHref} onClick={linkClick(versionHref)} className={styles.versionLink}>
                 <span>Open version {thread.version_number}</span>
                 <OpenVersionIcon className={styles.linkIcon} />
               </a>
             ) : null}
-            {relation === "same" && thread.anchor && onShowOnPage && !missing ? (
+            {onPage && thread.anchor && onShowOnPage && !missing ? (
               <button type="button" className={styles.locateBtn} onClick={() => onShowOnPage(thread)}>
                 <LocateIcon className={styles.linkIcon} />
                 <span>Show on page</span>
@@ -1296,6 +1313,11 @@ function ThreadCard({ thread, ctx }: { thread: Thread; ctx: ThreadContext }) {
         <blockquote className={styles.quote} data-testid="thread-quote">
           {thread.quote}
         </blockquote>
+      ) : null}
+      {!thread.resolved && passage === "ambiguous" ? (
+        <p className={styles.passageMissing}>
+          Multiple passages match. Open the original version to see the comment in context.
+        </p>
       ) : null}
       {missing && relation === "same" ? (
         <p className={styles.passageMissing} data-testid="thread-passage-missing">

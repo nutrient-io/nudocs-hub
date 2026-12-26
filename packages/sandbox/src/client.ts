@@ -109,6 +109,7 @@ export type {
   CommentEvent,
   CommentPoint,
   HtmlCommentAnchor,
+  PassageRange,
   TextCommentAnchor,
   TextQuote,
 } from "./comment-protocol.js";
